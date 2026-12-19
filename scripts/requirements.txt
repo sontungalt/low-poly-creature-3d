@@ -1,0 +1,5 @@
+numpy==1.26.4
+scipy==1.11.4
+Pillow>=10.1,<13
+xatlas==0.0.11
+embreex==4.4.0.post1

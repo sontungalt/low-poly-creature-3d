@@ -1,0 +1,400 @@
+"""Blender back end for build.py. Only runs inside a fresh background process."""
+
+import sys, json, runpy, bpy, bmesh, numpy as np
+from pathlib import Path
+from math import pi, radians, sin, cos
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+if not bpy.app.background:
+    raise RuntimeError("Use build.py in a terminal")
+w, out = [Path(x) for x in sys.argv[sys.argv.index("--") + 1 :]]
+g, opts, report = json.loads((w / "input.json").read_text(encoding="utf-8"))
+name = opts["name"]
+draft = opts["draft"]
+
+
+def add(c, o):
+    c.objects.link(o)
+    return o
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+sc.render.engine = "CYCLES"
+sc.render.fps = 30
+sc.render.resolution_percentage = 100
+sc.render.image_settings.file_format = "PNG"
+sc.render.image_settings.color_mode = "RGB"
+sc.cycles.use_denoising = True
+sc.cycles.samples = 16
+sc.cycles.max_bounces = 4
+sc.cycles.volume_bounces = 1
+sc.cycles.transparent_max_bounces = 6
+sc.cycles.volume_step_rate = 2.3
+sc.view_settings.view_transform = "AgX"
+sc.view_settings.look = "AgX - Medium High Contrast"
+try:
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    prefs.compute_device_type = "OPTIX"
+    prefs.refresh_devices()
+    for d in prefs.devices:
+        d.use = d.type == "OPTIX"
+    if any(d.type == "OPTIX" for d in prefs.devices):
+        sc.cycles.device = "GPU"
+        sc.cycles.denoiser = "OPTIX"
+except Exception as e:
+    print(e)
+
+
+def group(title):
+    c = bpy.data.collections.new(title)
+    sc.collection.children.link(c)
+    return c
+
+
+unit = group("01   |   " + name)
+effects = group("02   |   FX")
+studio = group("03   |   LIGHTS & CAMERAS")
+me = bpy.data.meshes.new(name + " armor")
+me.from_pydata(g["verts"], [], g["faces"])
+me.update()
+ob = add(unit, bpy.data.objects.new(name, me))
+uv = np.load(w / "uv.npy")
+me.uv_layers.new(name="Unique UVs").data.foreach_set("uv", np.ascontiguousarray(uv.flatten(), "f"))
+me.polygons.foreach_set("use_smooth", np.array(g["issmooth"], dtype=bool))
+regions = list(dict.fromkeys(g["groups"]))
+ob["Parts"] = "  ".join(str(i) + " " + n for i, n in enumerate(regions))
+me.attributes.new("Panel ID", "INT", "FACE").data.foreach_set(
+    "value", np.array([regions.index(k) for k in g["groups"]], dtype="i")
+)
+b = bmesh.new()
+b.from_mesh(me)
+
+report["bad_edges"] = sum(not e.is_manifold or not e.is_contiguous for e in b.edges)
+report["degenerate_faces"] = sum(f.calc_area() < 1e-9 for f in b.faces)
+b.free()
+if report["bad_edges"] or report["degenerate_faces"]:
+    raise ValueError(
+        f"Check the winding and ring radii. {report['bad_edges']} bad edges and {report['degenerate_faces']} degenerate faces."
+    )
+
+
+def audit(V):
+    F = g["faces"]
+    ids = np.array([q for q, (_, _, _, _, nf) in enumerate(g["components"]) for _ in range(nf)])
+    tree = BVHTree.FromPolygons(V, F, all_triangles=True, epsilon=0)
+    graph = [set() for _ in g["components"]]
+    bad = set()
+    for i, j in tree.overlap(tree):
+        if j <= i:
+            continue
+        p = int(ids[i])
+        q = int(ids[j])
+        if p == q:
+            if not set(F[i]) & set(F[j]):
+                bad.add((p, g["components"][p][0]))
+        else:
+            graph[p].add(q)
+            graph[q].add(p)
+    parts = []
+    seen = set()
+    for i in range(len(graph)):
+        if i in seen:
+            continue
+        Q = {i}
+        cl = set()
+        while Q:
+            v = Q.pop()
+            if v in cl:
+                continue
+            cl.add(v)
+            Q.update(graph[v] - cl)
+        seen.update(cl)
+        parts.append(cl)
+
+    report["self_intersections"] = sorted(bad)
+    parts.sort(key=len, reverse=True)
+    report["contact_islands"] = [len(cl) for cl in parts]
+    report["inspect_shells"] = [f"{i} {g['components'][i][0]}" for cl in parts[1:] for i in sorted(cl)]
+
+
+audit(g["verts"])
+mat = bpy.data.materials.new("Porcelain • baked brass")
+me.materials.append(mat)
+mat.use_nodes = True
+nt = mat.node_tree
+p = nt.nodes.get("Principled BSDF")
+p.inputs["Emission Strength"].default_value = 1.93
+for j, (n, sock) in enumerate(
+    [("Color", "Base Color"), ("Metal", "Metallic"), ("Roughness", "Roughness"), ("Light", "Emission Color")]
+):
+    a = nt.nodes.new("ShaderNodeTexImage")
+    a.location = (-550, 385 - j * 320)
+    a.label = n
+    a.image = bpy.data.images.load(str(out / "textures" / (n + ".png")))
+    if n in ["Metal", "Roughness"]:
+        a.image.colorspace_settings.name = "Non-Color"
+    nt.links.new(a.outputs["Color"], p.inputs[sock])
+
+rig = None
+if g["bones"]:
+    arm = bpy.data.armatures.new(name + " skeleton")
+    rig = add(unit, bpy.data.objects.new(name + " Rig", arm))
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    rig.show_in_front = True
+    arm.display_type = "OCTAHEDRAL"
+    V = Vector
+    bones = g["bones"]
+    bpy.ops.object.mode_set(mode="EDIT")
+    for n, (h, t, parent) in bones.items():
+        b = arm.edit_bones.new(n)
+        b.head = h
+        b.tail = t
+        if parent:
+            b.parent = arm.edit_bones[parent]
+        b.use_deform = n in g["bind"]
+        b.align_roll(V((0, 1, 0)) if abs(b.vector.normalized().z) > 0.88 else V((0, 0, 1)))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ob.parent = rig
+    for n in dict.fromkeys(g["bind"]):
+        vg = ob.vertex_groups.new(name=n)
+        vg.add([i for i, nn in enumerate(g["bind"]) if nn == n], 1.0, "REPLACE")
+    mod = ob.modifiers.new("Mechanical skin", "ARMATURE")
+    mod.object = rig
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+    rig.animation_data_create()
+    if any(len(v.groups) != 1 or v.groups[0].weight < 0.99999 for v in me.vertices):
+        raise ValueError("Invalid binding")
+    report["max_influences"] = 1
+asset_objs = [ob, rig] if rig else [ob]
+
+
+def select_body():
+    for x in bpy.context.selected_objects:
+        x.select_set(False)
+    for x in asset_objs:
+        x.select_set(True)
+    bpy.context.view_layer.objects.active = rig or ob
+    bpy.context.view_layer.update()
+
+
+select_body()
+glb = out / (name + ".glb")
+if opts["glb"]:
+    bpy.ops.export_scene.gltf(
+        filepath=str(glb),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=True,
+        export_materials="EXPORT",
+        export_image_format="AUTO",
+        export_texcoords=True,
+        export_normals=True,
+        export_tangents=True,
+        export_animations=False,
+        export_skins=True,
+        export_yup=True,
+        export_def_bones=False,
+        export_rest_position_armature=True,
+        export_current_frame=False,
+        export_influence_nb=4,
+    )
+if opts["motion"]:
+    runpy.run_path(opts["motion"])["animate"](rig, ob, sc, effects)
+    sc.frame_set(sc.frame_start)
+select_body()
+report["blender"] = bpy.app.version_string
+report["actions"] = {act.name: [int(t) for t in act.frame_range] for act in bpy.data.actions}
+report["blender_bones"] = len(rig.data.bones) if rig else 0
+
+
+# Fit the studio to the actual evaluated silhouette, including tilted tails.
+def coords(mesh):
+    obj = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    return np.array([list(obj.matrix_world @ v.co) for v in obj.data.vertices])
+
+
+pts = coords(ob)
+lo = pts.min(axis=0)
+hi = pts.max(axis=0)
+center = (lo + hi) / 2
+extent = max(hi - lo)
+scale = float(extent / 10.0)
+origin = Vector((float(center[0]), float(center[1]), float(lo[2])))
+# neutral studio and floor
+sc.world = bpy.data.worlds.new("Harbor fog")
+sc.world.use_nodes = True
+nt = sc.world.node_tree
+bg = nt.nodes.get("Background")
+bg.inputs[0].default_value = (0.36, 0.51, 0.64, 1)
+bg.inputs[1].default_value = 0.46
+
+
+def node(n, xy):
+    a = nt.nodes.new(n)
+    a.location = xy
+    return a
+
+
+m = node("ShaderNodeMixShader", (366, 0))
+z = node("ShaderNodeLightPath", (-260, 382))
+nt.links.new(z.outputs[0], m.inputs[0])
+nt.links.new(bg.outputs[0], m.inputs[1])
+img = node("ShaderNodeBackground", (-40, -238))
+nt.links.new(img.outputs[0], m.inputs[2])
+o = nt.nodes.get("World Output")
+o.location = (620, 0)
+nt.links.new(m.outputs[0], o.inputs[0])
+tc = node("ShaderNodeTexCoord", (-970, -277))
+q = node("ShaderNodeSeparateXYZ", (-733, -277))
+nt.links.new(tc.outputs["Window"], q.inputs[0])
+a = node("ShaderNodeValToRGB", (-450, -277))
+nt.links.new(q.outputs[1], a.inputs[0])
+nt.links.new(a.outputs[0], img.inputs[0])
+a.color_ramp.elements[0].color = (0.14, 0.26, 0.34, 1)
+a.color_ramp.elements[1].color = (0.008, 0.019, 0.045, 1)
+
+
+def light(n, c, d, pow, size, col):
+    c = Vector(c) * scale + origin
+    d = Vector(d) * scale + origin
+    pow *= scale * scale
+    size *= scale
+    dta = bpy.data.lights.new(n, "AREA")
+    dta.energy = pow
+    dta.color = col
+    dta.shape = "DISK"
+    dta.size = size
+    o = add(studio, bpy.data.objects.new(n, dta))
+    o.location = c
+    o.rotation_euler = (Vector(d) - Vector(c)).to_track_quat("-Z", "Y").to_euler()
+
+
+light("Key", (-6, -9, 14), (0, 0, 6), 2035, 6.4, (1, 0.812, 0.62))
+light("Softbox", (6, -8, 9), (0, -1, 6), 980, 6, (0.64, 0.85, 1))
+light("Brass rim", (-4, 4, 11), (0, 0, 7), 2980, 5, (1, 0.53, 0.21))
+light("Blue rim", (4, 3, 10), (0, 0, 7), 1340, 4, (0.36, 0.68, 1))
+light("Bounce", (1, -4, 1), (0, 0, 4), 208, 4, (0.99, 0.70, 0.47))
+# seamless curved stage from horizon behind figure
+v = []
+faces = []
+for i, (y, z) in enumerate(
+    [(-70, -0.008), (1.8, -0.008), (3, -0.008), (4, -0.008)]
+    + [(4 + 6 * sin(j * pi / 32), 6 - 6 * cos(j * pi / 32)) for j in range(1, 17)]
+    + [(10, 65)]
+):
+    v.extend([(-100, y, z), (100, y, z)])
+    if i:
+        faces.append((2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i))
+floor = bpy.data.meshes.new("Cyclorama")
+floor.from_pydata(v, [], faces)
+fl = add(studio, bpy.data.objects.new("Backdrop", floor))
+for p in floor.polygons:
+    p.use_smooth = True
+mt = bpy.data.materials.new("Slate blue")
+mt.use_nodes = True
+floor.materials.append(mt)
+p = mt.node_tree.nodes["Principled BSDF"]
+p.inputs["Base Color"].default_value = (0.028, 0.056, 0.083, 1)
+p.inputs["Roughness"].default_value = 0.65
+p.inputs["Metallic"].default_value = 0.21
+
+fl.location = origin
+fl.scale = (scale,) * 3
+
+
+def camera(label, yaw, pitch, ortho=False):
+    y = radians(yaw)
+    a = radians(pitch)
+    axis = Vector((sin(y) * cos(a), -cos(y) * cos(a), sin(a)))
+    rot = (-axis).to_track_quat("-Z", "Y")
+    basis = np.array(rot.to_matrix())
+    local = (pts - center) @ basis
+    data = bpy.data.cameras.new(label)
+    obj = add(studio, bpy.data.objects.new(label, data))
+    data.lens = 56
+    target = 0.82
+    if ortho:
+        data.type = "ORTHO"
+        data.ortho_scale = extent / target
+        distance = 3 * extent
+        offset = (local.max(axis=0) + local.min(axis=0)) / 2
+    else:
+        tangent = data.sensor_width / (2 * data.lens)
+        offset = np.zeros(3)
+        for _ in range(5):
+            distance = np.max(np.abs(local[:, :2] - offset[:2]) / (tangent * target) + local[:, 2:3])
+            projected = (local[:, :2] - offset[:2]) / (distance - local[:, 2:3])
+            offset[:2] += (projected.max(axis=0) + projected.min(axis=0)) * 0.5 * distance
+    obj.location = Vector(center) + rot @ Vector((float(offset[0]), float(offset[1]), float(distance)))
+    obj.rotation_euler = rot.to_euler()
+    return obj
+
+
+def shoot(camera, yaw, stem, res):
+    fl.rotation_euler.z = radians(yaw)
+    sc.camera = camera
+    sc.render.resolution_x = sc.render.resolution_y = res
+    sc.cycles.samples = 5 if draft else (28 if stem == "Preview" else 12)
+    sc.render.filepath = str(out / (stem + ".png"))
+    bpy.ops.render.render(write_still=True)
+
+
+if opts["views"]:
+    for title, yaw in [("Front", 0), ("Side", 90), ("Back", 180)]:
+        shoot(camera(title, yaw, 0, True), yaw, title, 448 if draft else 840)
+hero = camera("Portrait", opts["yaw"], opts["pitch"])
+shoot(hero, opts["yaw"], "Preview", 640 if draft else 1200)
+sc.render.filepath = "//renders/" + name + "_"
+for o in studio.objects:
+    o.hide_select = True
+    if o.type == "CAMERA" and o != hero:
+        o.hide_set(True)
+select_body()
+for scr in bpy.data.screens:
+    for area in scr.areas:
+        if area.type == "VIEW_3D":
+            sp = area.spaces.active
+            sp.overlay.show_overlays = False
+            sp.shading.type = "MATERIAL"
+            sp.shading.use_scene_lights = True
+            sp.shading.use_scene_world = True
+            sp.camera = hero
+            sp.region_3d.view_location = Vector(center)
+            sp.region_3d.view_distance = extent * 1.9
+            sp.region_3d.view_rotation = hero.rotation_euler.to_quaternion()
+            sp.region_3d.view_perspective = "CAMERA"
+            sp.region_3d.view_camera_zoom = 9
+bpy.ops.file.pack_all()
+blend = out / (name + ".blend")
+bpy.ops.wm.save_as_mainfile(filepath=str(blend), relative_remap=True)
+bpy.ops.wm.open_mainfile(filepath=str(blend), load_ui=False)
+body = bpy.data.objects[name]
+textures = [node.image for node in body.data.materials[0].node_tree.nodes if node.type == "TEX_IMAGE"]
+assert len(textures) == 4 and all(img.packed_file for img in textures)
+assert len(body.data.polygons) == len(g["faces"]) and len(body.data.uv_layers) == 1
+assert sorted(report["actions"]) == sorted(act.name for act in bpy.data.actions)
+report["packed_images"] = sorted(img.name for img in textures)
+if g["bones"]:
+    arm = body.find_armature()
+    assert len(arm.data.bones) == report["blender_bones"]
+    assert all(len(v.groups) == 1 for v in body.data.vertices)
+if opts["glb"]:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(glb))
+    displays = {b.custom_shape for a in bpy.data.objects if a.type == "ARMATURE" for b in a.pose.bones}
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in displays]
+    assert len(meshes) == 1
+    mesh = meshes[0].data
+    mesh.calc_loop_triangles()
+    assert len(mesh.loop_triangles) == len(g["faces"]) and len(mesh.uv_layers) == 1
+    if g["bones"]:
+        rigged = meshes[0].find_armature()
+        assert rigged and set(rigged.data.bones.keys()) == set(g["bones"])
+        assert all(len(v.groups) == 1 and v.groups[0].weight > 0.9999 for v in mesh.vertices)
+    report["glb_rest_pose_reimport"] = True
+(out / "checks.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+print("Verified", name, report["contact_islands"], report["actions"], flush=True)

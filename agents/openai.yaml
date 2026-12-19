@@ -1,0 +1,4 @@
+interface:
+  display_name: "Low-Poly Creature 3D"
+  short_description: "Create faceted Blender creatures with baked shadows"
+  default_prompt: "Use $low-poly-creature-3d to build an armored sea turtle in Blender with ivory plates, brass trim and baked shadows."

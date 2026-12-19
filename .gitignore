@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.blend
+*.blend[0-9]*
+*.fbx
+*.glb
+*.rbxm
+*.rbxl
+/build/
+/outputs/
