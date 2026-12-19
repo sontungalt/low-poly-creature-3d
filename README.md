@@ -1,5 +1,7 @@
 # Low-Poly Creature 3D
 
+**[Download the skill (ZIP)](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · [Installation](#install) · [Example build](#build-the-example) · [MIT License](LICENSE)
+
 A Codex skill for turning a creature brief into reference sheets, a faceted Blender model, and a rig that fits the animal. It includes working Python tools for modeling, baking shadows, rendering turnarounds, and checking the result.
 
 <p align="center">
@@ -21,16 +23,28 @@ For a design review before modeling, ask for the sheets alone.
 
 ## Install
 
-The repository root is the skill folder. If the skill is already installed, keep your existing copy or update its checkout. The command below clones into a new folder and requires GitHub access to this private repository.
+### Download the ZIP
+
+1. [Download the latest release](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip) and extract it.
+2. Copy the extracted `low-poly-creature-3d` folder into your Codex skills directory. On Windows, open `%USERPROFILE%\.codex\skills` in File Explorer. On macOS or Linux, use `~/.codex/skills`. Create the directory if needed.
+3. Check that `low-poly-creature-3d/SKILL.md` sits directly inside the skills directory, with no extra wrapper folder. Start a new Codex session and type `$low-poly-creature-3d`.
+
+The download contains the skill, reference PNGs, guides, and runnable Python examples. Blender scenes, Roblox Studio places, and exported models are excluded. The example below generates a fresh model locally.
+
+### Install with Git instead
+
+If you prefer to pull updates with Git, clone the repository directly into your skills directory. Skip this step if you already installed the ZIP.
 
 ```powershell
-gh repo clone sontungalt/low-poly-creature-3d "$HOME/.codex/skills/low-poly-creature-3d"
-Set-Location "$HOME/.codex/skills/low-poly-creature-3d"
+git clone https://github.com/sontungalt/low-poly-creature-3d.git "$HOME/.codex/skills/low-poly-creature-3d"
 ```
 
-For the Blender workflow, install Blender and Python 3.11. Use a separate Python environment for the geometry and texture tools. Blender runs its own Python interpreter.
+### Set up the Blender tools
+
+For the Blender workflow, install Blender and Python 3.11. The commands below use Windows PowerShell. Use a separate Python environment for the geometry and texture tools. Blender runs its own Python interpreter.
 
 ```powershell
+Set-Location "$HOME/.codex/skills/low-poly-creature-3d"
 py -3.11 -m venv "$HOME/.codex/venvs/low-poly-creature-3d"
 $python = Join-Path $HOME '.codex/venvs/low-poly-creature-3d/Scripts/python.exe'
 & $python -m pip install -r scripts/requirements.txt
@@ -69,3 +83,7 @@ The draft example was tested with Python 3.11.9 and Blender 5.3.1. It produced 1
 - [Blender guide](references/build.md) explains custom recipes, skeletons, relief and export checks.
 - [Guardian geometry](assets/guardian.py) and [motion](assets/biped_motion.py) provide the working example.
 - [Shape helpers](scripts/shapes.py), [texture baker](scripts/bake.py) and [scene builder](scripts/scene.py) provide the reusable tools.
+
+## License
+
+Released under the [MIT License](LICENSE).
