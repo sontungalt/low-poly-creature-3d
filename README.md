@@ -9,6 +9,22 @@ A Codex skill for turning a creature brief into reference sheets, a faceted Blen
   <img src="references/studs/Velociraptor.png" alt="Velociraptor reference with shallow square studs on its layered feathers" width="45%">
 </p>
 
+## Make sheets in Astra 6.3 and build in Claude Code
+
+Open the **same repository folder** in both tools. Use a checkout containing [the sheets skill](.agents/skills/low-poly-creature-3d-sheets/SKILL.md) and [the Claude Code command](.claude/skills/low-poly-creature-3d/SKILL.md). Older release ZIPs may only contain the one-shot skill. Keep the hidden `.agents` and `.claude` folders with the repository.
+
+**1. In Codex, select Astra 6.3 with image generation available.** The skill uses your active session. It cannot switch models for you.
+
+> $low-poly-creature-3d-sheets Make an adult Triceratops with an orange-tan body, cream belly, teal frill edge, two long ivory brow horns and one short nose horn. Add subtle square studs. Save to work/triceratops/sheets/.
+
+Expect a clean modeling turnaround, a matching production sheet and `handoff.md` with the design decisions and prompts. Inspect the images and request any corrections here. This step needs no Blender installation.
+
+**2. In Claude Code, run the build from the same folder.** Set up [the Blender tools](#set-up-the-blender-tools) first if needed.
+
+> /low-poly-creature-3d Build from "work/triceratops/sheets/". Match the face, horn count and frill width. Save the Blend and front, side, back and three-quarter renders. Compare them with the sheets.
+
+Claude reads the files directly. If you use different machines, transfer the sheets folder with both images and the notes. An existing single image also works. The handoff needs no API keys, automatic chat transfer or image generation in Claude. Keep generated art in `work/` to exclude it from version control.
+
 ## Try it in Codex
 
 After installation, start a new Codex session and try a prompt like this one.
@@ -41,7 +57,16 @@ git clone https://github.com/sontungalt/low-poly-creature-3d.git "$HOME/.codex/s
 
 ### Set up the Blender tools
 
-For the Blender workflow, install Blender and Python 3.11. The commands below use Windows PowerShell. Use a separate Python environment for the geometry and texture tools. Blender runs its own Python interpreter.
+For the Blender workflow, install Blender and Python 3.11. Run the commands from the repository root or installed skill folder. Use a separate Python environment for the geometry and texture tools. Blender runs its own Python interpreter.
+
+On macOS or Linux, use the following commands if your platform supports the pinned packages.
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r scripts/requirements.txt
+```
+
+On Windows, use PowerShell. For a project checkout, skip the first line.
 
 ```powershell
 Set-Location "$HOME/.codex/skills/low-poly-creature-3d"
@@ -49,6 +74,8 @@ py -3.11 -m venv "$HOME/.codex/venvs/low-poly-creature-3d"
 $python = Join-Path $HOME '.codex/venvs/low-poly-creature-3d/Scripts/python.exe'
 & $python -m pip install -r scripts/requirements.txt
 ```
+
+If the pinned packages are unavailable, Claude can build directly using Blender Python and the same [modeling and verification rules](SKILL.md). Report any checks or bake passes that could not be reproduced.
 
 Image generation for new reference sheets uses the image tools available in your Codex session. The included Guardian example runs locally without generating a new sheet.
 
