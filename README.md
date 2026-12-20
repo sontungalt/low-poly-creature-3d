@@ -1,6 +1,6 @@
 # Low-Poly Creature 3D
 
-**[Download the skill (ZIP)](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · [Installation](#install) · [Dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon) · [Example build](#build-the-example) · [MIT License](LICENSE)
+**[Download the skill (ZIP)](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · [Installation](#install) · [Fast Mode](#fast-mode) · [Dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon) · [Example build](#build-the-example) · [MIT License](LICENSE)
 
 A Codex skill for turning a creature brief into reference sheets, a faceted Blender model, and a rig that fits the animal. It includes working Python tools for modeling, baking shadows, rendering turnarounds, and checking the result.
 
@@ -24,6 +24,41 @@ Expect a clean modeling turnaround, a matching production sheet and `handoff.md`
 > /low-poly-creature-3d Build from "work/triceratops/sheets/". Match the face, horn count and frill width. Save the Blend and front, side, back and three-quarter renders. Compare them with the sheets.
 
 Claude reads the files directly. If you use different machines, transfer the sheets folder with both images and the notes. An existing single image also works. The handoff needs no API keys, automatic chat transfer or image generation in Claude. Keep generated art in `work/` to exclude it from version control.
+
+## Fast Mode
+
+Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. Use a checkout that includes [the geometry helpers](scripts/creature.py).
+
+**Make the references in Astra 6.3**
+
+```text
+$low-poly-creature-3d-sheets Fast Mode. Make a moss-green toad in a red
+cape holding a walnut staff in its left hand. Show shallow square studs
+on skin only. Save both sheets and handoff.md in work/toad/sheets/.
+```
+
+**Build in Claude Code**
+
+```text
+/low-poly-creature-3d Fast Mode. Build from "work/toad/sheets/".
+Match both sheets, including the grip and cape silhouette. Bake the
+skin studs and contact shadows. Save the packed .blend and compare
+the final renders with the references.
+```
+
+**Or do both in Codex**
+
+```text
+$low-poly-creature-3d Fast Mode. Make the reference sheets and build
+a white dragon with glowing gold eyes in Blender. Bake soft shadows,
+rig the wings, animate a looping hover and verify the final renders.
+```
+
+The sheets step keeps the full-resolution turnaround and production sheet. It reuses approved art and puts measurements, joint positions, colors and surface details before the image prompt history. Claude checks those measurements against the images and fills in gaps. It can reuse limb shapes and stud patterns, then adjust the parts that differ from the reference.
+
+The builder uses a 768 px draft for corrections. It still runs the full 2048 px bake with 36 ambient and 12 directional samples, checks the packed Blender file and reviews the requested views and animations. A failed check calls for another correction. Custom output requirements still apply.
+
+Fast Mode changes the workflow without switching models or changing account settings. Savings depend on the design and revisions. For [manual builds](references/build.md#fast-mode), `--quiet` keeps detailed logs on disk and prints a short summary. Only use `--draft` for previews.
 
 ## Copy-paste prompts for an ethereal dragon
 
