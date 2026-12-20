@@ -1,33 +1,41 @@
 # Low-Poly Creature 3D
 
-**[Download the skill (ZIP)](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · [Installation](#install) · [Fast Mode](#fast-mode) · [Dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon) · [Example build](#build-the-example) · [MIT License](LICENSE)
+**[Blender builder ZIP](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · **[Reference sheets ZIP](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d-sheets.zip)** · [Install in Claude Code](#install-in-claude-code) · [Install in Codex](#install-in-codex) · [Fast Mode](#fast-mode) · [Dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon)
 
-A Codex skill for turning a creature brief into reference sheets, a faceted Blender model, and a rig that fits the animal. It includes working Python tools for modeling, baking shadows, rendering turnarounds, and checking the result.
+Turn a creature brief into reference sheets, a low-poly Blender model and a rig that fits the animal. Build in one pass with Codex, or create the sheets in Astra 6.3 and give them to Claude Code for modeling, baking and animation.
 
-<p align="center">
-  <img src="references/finish.png" alt="Breakwater Guardian, the included Blender example" width="45%">
-  <img src="references/studs/Velociraptor.png" alt="Velociraptor reference with shallow square studs on its layered feathers" width="45%">
-</p>
+![Yellow and white ethereal dragon in the same pose, with clean facets on the left and baked square studs on the right](references/dragon-comparison.png)
+
+*Dragon reference art generated from the [example brief](#copy-paste-prompts-for-an-ethereal-dragon).* Ask for **clean facets, no studs** for the left finish. For the right, ask for **square studs baked into the skin**. The baker paints the relief into the texture without adding geometry. Both finishes support baked contact shadows. See the [rendered Blender example](#build-the-example) below.
 
 ## Make sheets in Astra 6.3 and build in Claude Code
 
-Open the **same repository folder** in both tools. Use a checkout containing [the sheets skill](.agents/skills/low-poly-creature-3d-sheets/SKILL.md) and [the Claude Code command](.claude/skills/low-poly-creature-3d/SKILL.md). Older release ZIPs may only contain the one-shot skill. Keep the hidden `.agents` and `.claude` folders with the repository.
+[Install the two skills](#install) and open the same project folder in both tools. You can also use a [repository checkout](#use-a-repository-checkout).
 
-**1. In Codex, select Astra 6.3 with image generation available.** The skill uses your active session. It cannot switch models for you.
+**1. Create the references.** In Codex, select Astra 6.3 with image generation available. The skill uses the active session. No Blender installation is needed for this step.
 
-> $low-poly-creature-3d-sheets Make an adult Triceratops with an orange-tan body, cream belly, teal frill edge, two long ivory brow horns and one short nose horn. Add subtle square studs. Save to work/triceratops/sheets/.
+```text
+$low-poly-creature-3d-sheets Make a yellow and white ethereal dragon with
+glowing gold eyes, long sweeping horns and a slender tail. Show shallow
+square studs on the skin. Save both sheets and handoff.md in work/dragon/sheets/.
+```
 
-Expect a clean modeling turnaround, a matching production sheet and `handoff.md` with the design decisions and prompts. Inspect the images and request any corrections here. This step needs no Blender installation.
+Review the turnaround and production sheet together. Ask for corrections here before starting the model. The handoff includes proportions, colors, surface details and the image prompts.
 
-**2. In Claude Code, run the build from the same folder.** Set up [the Blender tools](#set-up-the-blender-tools) first if needed.
+**2. Build the model.** In Claude Code, run the following from the same project after setting up the [Blender tools](#set-up-the-blender-tools).
 
-> /low-poly-creature-3d Build from "work/triceratops/sheets/". Match the face, horn count and frill width. Save the Blend and front, side, back and three-quarter renders. Compare them with the sheets.
+```text
+/low-poly-creature-3d Build from "work/dragon/sheets/". Match the wings,
+face and tail. Bake the square studs and contact shadows. Save the packed
+.blend, render front, side, back and three-quarter views, and compare them
+with the reference.
+```
 
-Claude reads the files directly. If you use different machines, transfer the sheets folder with both images and the notes. An existing single image also works. The handoff needs no API keys, automatic chat transfer or image generation in Claude. Keep generated art in `work/` to exclude it from version control.
+Claude reads the images and notes directly. If you switch machines, transfer the entire sheets folder. A single existing image also works. Keep generated art in `work/` to exclude it from version control.
 
 ## Fast Mode
 
-Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. Use a checkout that includes [the geometry helpers](scripts/creature.py).
+Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. The v1.1.0 builder includes the [geometry helpers](scripts/creature.py).
 
 **Make the references in Astra 6.3**
 
@@ -62,7 +70,7 @@ Fast Mode changes the workflow without switching models or changing account sett
 
 ## Copy-paste prompts for an ethereal dragon
 
-Use the first prompt for a complete build in Codex. To review the design before modeling, skip to [the two-step workflow](#review-the-sheets-first).
+To match the design above, attach the [dragon comparison](references/dragon-comparison.png) and specify the left or right finish. Use the first prompt for a complete build in Codex. To review the design before modeling, skip to [the two-step workflow](#review-the-sheets-first).
 
 ### Build the dragon in one pass
 
@@ -131,7 +139,7 @@ the four matching views, a three-quarter hero shot and an action preview
 for each clip. Show the comparisons and flag any remaining differences.
 ```
 
-For a model with clean facets, omit the stud instructions. A request for a creature “30 studs long” sets its size and keeps the surface clean. The [studded animal guide](references/studded-animals.md) shows how to follow the curves of fur, wings, shells, and scales with small square details.
+For clean facets, specify “no studs” in both steps and omit the stud instructions. A request for a creature “30 studs long” sets its size and keeps the surface clean. The [studded animal guide](references/studded-animals.md) shows how to follow the curves of fur, wings, shells, and scales with small square details.
 
 For a design review before modeling, ask for the sheets alone.
 
@@ -139,25 +147,60 @@ For a design review before modeling, ask for the sheets alone.
 
 ## Install
 
-### Download the ZIP
+| What you want to do | Download | Where to install |
+| --- | --- | --- |
+| Build, rig and render a creature from references | [low-poly-creature-3d.zip](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip) | Claude Code or Codex |
+| Create just the turnaround, production sheet and handoff | [low-poly-creature-3d-sheets.zip](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d-sheets.zip) | Codex with an image-capable session |
 
-1. [Download the latest release](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip) and extract it.
-2. Copy the extracted `low-poly-creature-3d` folder into your Codex skills directory. On Windows, open `%USERPROFILE%\.codex\skills` in File Explorer. On macOS or Linux, use `~/.codex/skills`. Create the directory if needed.
-3. Check that `low-poly-creature-3d/SKILL.md` sits directly inside the skills directory, with no extra wrapper folder. Start a new Codex session and type `$low-poly-creature-3d`.
+Each download contains one complete skill folder. Choose the named assets under [Releases](https://github.com/sontungalt/low-poly-creature-3d/releases/latest). The automatic source archives contain the whole repository. If upgrading, move the old skill folder aside first so local changes are preserved.
 
-The download contains the skill, reference PNGs, guides, and runnable Python examples. Blender scenes, Roblox Studio places, and exported models are excluded. The example below generates a fresh model locally.
+### Install in Claude Code
 
-### Install with Git instead
+Download [low-poly-creature-3d.zip](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip). Extract the entire folder, including `scripts/`, `assets/` and `references/`. The following commands assume the browser saved the file in Downloads.
 
-If you prefer to pull updates with Git, clone the repository directly into your skills directory. Skip this step if you already installed the ZIP.
+**macOS or Linux**
+
+```sh
+mkdir -p "$HOME/.claude/skills"
+unzip -n "$HOME/Downloads/low-poly-creature-3d.zip" -d "$HOME/.claude/skills"
+ls "$HOME/.claude/skills/low-poly-creature-3d/SKILL.md"
+```
+
+**Windows PowerShell**
 
 ```powershell
-git clone https://github.com/sontungalt/low-poly-creature-3d.git "$HOME/.codex/skills/low-poly-creature-3d"
+$skills = Join-Path $HOME '.claude/skills'
+New-Item -ItemType Directory -Path $skills -Force | Out-Null
+Expand-Archive -LiteralPath "$HOME/Downloads/low-poly-creature-3d.zip" -DestinationPath $skills
+Test-Path "$skills/low-poly-creature-3d/SKILL.md"
 ```
+
+For one project only, extract the ZIP into that project's `.claude/skills/` folder instead. Start `claude` from the folder that contains your work, type `/low-poly-creature-3d` and check that it appears. If it is missing, check for an extra nested folder. See [Claude Code skill locations](https://code.claude.com/docs/en/skills).
+
+Set up [Blender and Python](#set-up-the-blender-tools) to run the builder. Use the [build prompt](#make-sheets-in-astra-63-and-build-in-claude-code) with your real sheets path. Creating fresh sheets requires an image-capable session. Claude Code can start directly from existing artwork.
+
+### Install in Codex
+
+Extract [low-poly-creature-3d-sheets.zip](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d-sheets.zip) to `~/.agents/skills/` on macOS or Linux, or `%USERPROFILE%\.agents\skills\` on Windows. For a complete one-pass build in Codex, extract [low-poly-creature-3d.zip](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip) there too. For a project-only install use the project's `.agents/skills/` folder. See [Codex skill locations](https://developers.openai.com/codex/skills/).
+
+Check for `low-poly-creature-3d-sheets/SKILL.md` directly inside the skills directory. Open a new session and type `$low-poly-creature-3d-sheets`. Use `$low-poly-creature-3d` for the full builder.
+
+### Use a repository checkout
+
+For the two-step workflow, you can skip both ZIP installs and run the tools from a shared checkout.
+
+```sh
+git clone https://github.com/sontungalt/low-poly-creature-3d.git
+cd low-poly-creature-3d
+```
+
+Open this directory in Codex for [the sheets command](.agents/skills/low-poly-creature-3d-sheets/SKILL.md). Start `claude` here for [the build command](.claude/skills/low-poly-creature-3d/SKILL.md). Keep both hidden directories. The project commands use resources from the repository root.
+
+To build both standalone archives and their checksums locally, run `python3 package_release.py` with Python 3.11+ from the checkout. The files appear under `build/release/`.
 
 ### Set up the Blender tools
 
-For the Blender workflow, install Blender and Python 3.11. Run the commands from the repository root or installed skill folder. Use a separate Python environment for the geometry and texture tools. Blender runs its own Python interpreter.
+Install Blender and Python 3.11. Run the commands from the repository root or the extracted builder folder, such as `~/.claude/skills/low-poly-creature-3d`. Use a separate Python environment for the geometry and texture tools. Blender runs its own Python interpreter.
 
 On macOS or Linux, use the following commands if your platform supports the pinned packages.
 
@@ -166,10 +209,9 @@ python3.11 -m venv .venv
 .venv/bin/python -m pip install -r scripts/requirements.txt
 ```
 
-On Windows, use PowerShell. For a project checkout, skip the first line.
+On Windows, use PowerShell from the same location.
 
 ```powershell
-Set-Location "$HOME/.codex/skills/low-poly-creature-3d"
 py -3.11 -m venv "$HOME/.codex/venvs/low-poly-creature-3d"
 $python = Join-Path $HOME '.codex/venvs/low-poly-creature-3d/Scripts/python.exe'
 & $python -m pip install -r scripts/requirements.txt
@@ -180,6 +222,10 @@ If the pinned packages are unavailable, Claude can build directly using Blender 
 Image generation for new reference sheets uses the image tools available in your Codex session. The included Guardian example runs locally without generating a new sheet.
 
 ## Build the example
+
+<p align="center">
+  <img src="references/finish.png" alt="Breakwater Guardian rendered in Blender with clean ivory armor and baked shadows" width="360">
+</p>
 
 From the skill directory, choose a fresh output folder and run the example. Only run recipes and motion files you trust. Both execute Python code.
 
