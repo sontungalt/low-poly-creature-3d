@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from creature import sections
+from compare import compare as compare_render, read_view
 from fit import compare
 from shapes import box, g
 
@@ -19,6 +20,30 @@ class FitTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
+
+    def test_portrait_offset_and_width(self):
+        ref = dict(center=(90, 140), span=(100, 200), points={"nose": (90, 60)})
+        model = dict(center=(150, 300), span=(220, 400), points={"nose": (158, 120)})
+        result = compare_render(ref, model)
+        self.assertEqual(result["aligned_axis"], "height")
+        self.assertEqual(result["span_change_percent"], 10)
+        point = result["offsets"][0]
+        self.assertEqual((point["dx"], point["dy"]), (2, -5))
+
+    def test_profile_uniform_scale(self):
+        ref = dict(center=(240, 90), span=(400, 100), points={"snout": (48, 85)})
+        model = dict(center=(110, 50), span=(200, 50), points={"snout": (14, 47.5)})
+        result = compare_render(ref, model)
+        self.assertEqual(result["aligned_axis"], "width")
+        self.assertEqual(result["offsets"][0]["distance"], 0)
+        with self.assertRaisesRegex(ValueError, "snout"):
+            compare_render(ref, {**model, "points": {}})
+
+    def test_bad_panel_bounds(self):
+        image = self.out / "panel.png"
+        Image.new("RGB", (20, 30)).save(image)
+        with self.assertRaises(ValueError):
+            read_view(image, {"bounds": [0, 0, 21, 30]})
 
     def test_asymmetric_sections(self):
         sections("Jaw", [(0, -1, 2, -2, 1), (1, 0, 1, -1, 1)], "ivory", scale=2)

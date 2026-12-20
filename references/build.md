@@ -1,16 +1,22 @@
 # Blender recipe workflow
 
-The tested environment is Python 3.11 for mesh and texture scripts and Blender 5.3.1 for assembly. The dedicated interpreter on the original PC is `~/.codex/venvs/low-poly-creature-3d/Scripts/python.exe`. On a new machine create a local Python 3.11 venv and install [the dependencies](../scripts/requirements.txt) there with `python -m pip install -r scripts/requirements.txt`. Blender uses its own Python and NumPy. Use fresh output directories.
+Run from the folder containing SKILL.md. In Claude Code this is usually `~/.claude/skills/low-poly-creature-3d`. In Codex look under `~/.agents/skills/low-poly-creature-3d` or `~/.codex/skills/low-poly-creature-3d`. Choose an existing Python 3.11 environment with [the dependencies](../scripts/requirements.txt) or set one up in a separate virtual environment. Both installations can share the same interpreter. The clay pass only needs NumPy plus any imports in the design. The comparison tool needs Pillow. Blender runs its own Python.
 
-From the skill directory with that Python, try the original example or substitute a trusted new local design file. Both Python inputs are executable.
+Set `$project` to the current project directory. Save the design there and use fresh output folders. Only execute trusted recipes and motion files. These PowerShell examples use the existing interpreter on the original PC. On other machines substitute the chosen interpreter (on macOS or Linux, usually `<venv>/bin/python`).
 
 ```powershell
 $python = Join-Path $HOME '.codex/venvs/low-poly-creature-3d/Scripts/python.exe'
-& $python -B scripts/build.py assets/guardian.py --out "$project/anchor" --draft --views --glb --motion assets/biped_motion.py
+& $python -B scripts/build.py "$project/design.py" --out "$project/clay01" --clay --views
+# Inspect and correct the shape against the reference before continuing.
+& $python -B scripts/build.py "$project/design.py" --out "$project/color01" --draft --views
 & $python -B scripts/build.py "$project/design.py" --out "$project/final" --views --glb
 ```
 
-Set `$project` to the allowed working folder. The builder uses Blender in a new background process with four threads. Pass `--blender "/path/to/blender"` if needed. Draft uses 768 px, 8+4 rays and a 640 px preview. Omit it for a 2048 px bake with 36+12 samples and a 1200 px portrait. The builder leaves the source design file in place. Where the job restricts temporary files, set TEMP, TMP and TMPDIR to a subfolder there first.
+The builder starts Blender in a new background process. Pass `--blender "/path/to/blender"` if needed. Where the job restricts temporary files, set TEMP, TMP and TMPDIR to a subfolder there first.
+
+- `--clay` writes a transparent, non-emissive 768 px Preview.png and checks.json. It skips textures, Blend and animation. Use it without `--glb`, `--draft` or `--motion`.
+- `--views` adds Front, Side (+X), Opposite (−X), Back and Top. All modes write projected bounds and optional landmarks per view. See [matching a reference](matching.md) for the camera settings and how to read the offsets.
+- `--draft` writes a 768 px bake with 8+4 rays and a 640 px preview. The full build uses a 2048 px bake with 36+12 samples and a 1200 px portrait.
 
 ## Fast Mode
 
@@ -22,7 +28,7 @@ python -B scripts/build.py work/toad/design.py --out work/toad/d1 --draft --view
 python -B scripts/build.py work/toad/design.py --out work/toad/final --views --quiet
 ```
 
-`--quiet` saves verbose bake and Blender output to `build.log`. On failure inspect its tail. Check `checks.json` and the images themselves. `--views` adds front, side and back. Render any extra required views separately. Keep requested motion and export checks in the final. The optional `--glb` is rest pose only.
+`--quiet` saves verbose bake and Blender output to `build.log`. On failure inspect its tail. Check `checks.json` and the images themselves. Use `--clay --views --quiet` for a neutral preview before the texture draft. Keep requested motion and export checks in the final. The optional `--glb` is rest pose only.
 
 Start a recipe with the relevant parts below. Use the handoff's origin and facing. For H-normalized rows, use `S = 10 / longest_span_in_H` to get model units. Pass raw rows with `scale=S` to limbs. Scale other coordinates once. Keep physical size separate. Fit the proportions to the artwork.
 
@@ -64,7 +70,20 @@ form("Mantle", (0,0,5), [(-1,1.45,1),(-.93,1.6,1.18),(.1,1.66,1.22),
 - `bone(name,head,tail,parent)` defines rest axes in world space, parents first. Bind each shell to a declared driver. For a static prop omit bones and pass None for the driver throughout.
 - `form(label,center,rows,material,driver,n,pow,R)` lofts rows of (height, X radius, Y radius, optional X shift, optional Y shift). Heights are local to center. Use nonzero end radii. Power 1 creates an ellipse, .6–.85 broader planar arcs. `R=align(end-start)` maps the local Z axis onto a limb. Use `skin(label,rings,material,driver)` for equally sampled cross sections along a curved centerline, with consistent winding and a clean cap at each end.
 - `plate` bevels a convex outline. `axis` revolves a profile. `ring` builds a rolled lip. `bolt` projects a nearby fastener against surfaces on the same bone. Use `mesh` to supply custom triangulated closed pieces.
-- Override `PALETTE` as a dictionary mapping material keys to (six hex digits without #, metallic, roughness). See [bake.py](../scripts/bake.py). Use `UV_WEIGHT` to give named pieces extra space. Optional `markings(x,y,z,tag)` returns a Boolean NumPy array for orange paint, `GLOWS` is a list of (center,radius,falloff) for reflected warmth, and `CAST=0` removes the directional pass. For creature-specific eyes, bands or cracks, copy the baker into the project and change the emission and paint masks as needed. Keep the skill templates unchanged.
+- Override `PALETTE` as a dictionary mapping material keys to (six hex digits without #, metallic, roughness). See [bake.py](../scripts/bake.py). Use `UV_WEIGHT` to give named pieces extra space. Optional `markings(x,y,z,tag)` returns a Boolean NumPy array for paint, `GLOWS` is a list of (center,radius,falloff) for reflected color, and `CAST=0` removes the directional pass. If the hooks cannot express a special detail, copy the scripts folder into the project, customize its baker and run the copied build.py. Keep the installed skill unchanged.
+
+## Match the palette
+
+Choose explicit material roles from the image. Use new names for a clean hide or stone. The sample's `ivory` and `porcelain` roles apply brass-colored scuffs. For example, this recipe uses turquoise light, unlit eyes and nonmetallic markings.
+
+```python
+PALETTE = {"stone": ("BD8250", 0, .79), "crystal": ("087864", .08, .26), "eye": ("271D19", 0, .4)}
+EMISSION = {"crystal": "11A781"}
+HALO_COLOR = "35FFE2"
+MARKING_COLOR, MARKING_METAL = "AF5238", 0
+```
+
+`EMISSION` replaces the sample's warm light, eye and ember defaults. Use only materials present in the mesh. For an unlit emission map, set `EMISSION = {}` and omit glow sources. If upgrading an older recipe that specified just one emission override, list every material that should glow. `HALO_COLOR` controls reflected color at any `GLOWS` or `halos` locations. `MARKING_COLOR` and `MARKING_METAL` control the optional `markings` mask. The existing `MARKING = (color, metalness)` also works. Individual settings override its values. These colors are six hex digits without a #. Compare the rendered palette under neutral light to avoid sampling a cast shadow as the base color.
 
 ## Motion and validation
 

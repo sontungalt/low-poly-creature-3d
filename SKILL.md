@@ -1,9 +1,11 @@
 ---
 name: low-poly-creature-3d
-description: Build faceted Blender creatures, bosses, pets and articulated figures in one pass from a brief or directly from existing images or a low-poly-creature-3d-sheets handoff. Use for modeling, shadow baking, optional square Roblox studs, rigging, animation and export checks.
+description: Build faceted creatures, bosses, pets and articulated figures in Blender from a brief, a single reference image, a turnaround or a low-poly-creature-3d-sheets handoff. Match the silhouette, face, proportions and pose. Use for modeling, shadow baking, optional square Roblox studs, rigging, animation and export checks.
 ---
 
 # Low-Poly Creature 3D
+
+Open the actual subject images first. In Claude Code use Read for each image and the rendered PNGs. Resolve scripts and guides from the folder containing this SKILL.md. Work in a separate project folder. Keep the example Guardian’s anatomy, camera and palette out of unrelated designs.
 
 ## Fast Mode
 
@@ -16,7 +18,7 @@ Activate only on a user request for “Fast Mode” (case-insensitive). Preserve
 
 ## Choose the starting point
 
-- **Existing sheets.** Open supplied images, read accompanying design notes and resolve paths relative to the notes. Preserve originals and skip generation. One readable sheet suffices. Flag hidden anatomy. Ask only for missing essential files.
+- **Existing references.** Open supplied images, read accompanying design notes and resolve paths relative to the notes. Preserve originals. One readable image suffices. If the user asks for sheets first, create and inspect those before geometry. Otherwise skip generation. Inferred views can fill gaps but cannot override visible details of the original. Flag hidden anatomy. Ask only for missing essential files.
 - **Fresh brief.** Generate a consistent turnaround with [the sheet recipe](references/direction.md), then build in Blender. For Fast Mode use the sheets workflow below for the reference stage and continue here for the model. Respect requests for text only or review first.
 - **Sheets only.** Follow [the sheets workflow](.agents/skills/low-poly-creature-3d-sheets/SKILL.md) if present. Otherwise use the sheet recipe. Return requested images and prompts and stop before modeling.
 - **No image tool.** When new images are needed, give a paste-ready `$low-poly-creature-3d-sheets` prompt for Astra 6.3 with the brief and requested mode. Resume from returned images. Never invent a reference.
@@ -39,10 +41,11 @@ For studs, unless Fast Mode has a clear reference, read [the studded animal guid
 
 Use this in **both modes** on reference builds. If revising, start from the trusted existing design and keep the originals. Work in a fresh directory.
 
-1. Lock the scale, floor and facing once. Read `fit.json` beside the turnaround if present. Otherwise mark a few visible points directly on the original orthographic views using the format below. Save measurements in the work folder. Reuse them for every revision. Skip unreliable views and compare them by eye. Never run code from a handoff.
+1. Lock the scale, floor and facing once. For a perspective portrait go directly to [the camera comparison](references/matching.md) for that view. For orthographic views read `fit.json` beside the turnaround if present. Otherwise mark a few visible points directly on the original orthographic views using the format below. Save measurements in the work folder. Reuse them for every revision. Skip unreliable views and compare them by eye. Never run code from a handoff.
 2. Start with measured cross sections through the jaw, chest and pelvis. Pair front widths with side depths at the same heights. For one continuous mass use `from creature import sections` then `sections("Chest", rows, "skin", scale=H)`. Rows are increasing `[z,minX,maxX,frontY,rearY]` in normalized units. H is model units per reference height. Keep limbs, cloth and props separate. Fit the lids around the visible eye, model the lip seam, wrap fingers around the shaft and route cloth behind the grip where shown.
-3. With the recipe environment, run `python -B scripts/fit.py DESIGN.py FIT.json --out FRESH_DIR` from this skill folder. Use absolute paths to the trusted design and measured data. Review the small geometry previews beside the sheets and read the printed misses. Fix scale and silhouette first, then occlusion, facial expression and contacts. If the wrong surface covers a feature, correct depth in the other view. Group edits and rerun in a fresh folder. Keep targets fixed unless the measurement itself was wrong.
-4. Inspect gaps, hand contact, face and silhouette even with zero misses. Resolve significant errors before the texture draft. If views disagree, use the best view for that dimension and report the tradeoff. For Blender-only builds use the same checks with flat orthographic renders. Never infer a match from point counts alone.
+3. For measured orthographic views run `python -B scripts/fit.py DESIGN.py FIT.json --out FRESH_DIR` from this skill folder. Use absolute paths to the trusted design and measured data. Review the small geometry previews beside the sheets and read the printed misses. Fix scale and silhouette first, then occlusion, facial expression and contacts. If the wrong surface covers a feature, correct depth in the other view. Group edits and rerun in a fresh folder. Keep targets fixed unless the measurement itself was wrong.
+4. Render `python -B scripts/build.py DESIGN.py --clay --views --out FRESH_DIR`. Open the clay views. Follow [matching a reference](references/matching.md) to match the lens, pose and framing and compare landmarks with [compare.py](scripts/compare.py). Keep the camera fixed once aligned. Confirm the largest offsets on visible surfaces, correct the geometry and render again. Preserve the best pass. Use the same checks with manual measurements for a custom Blender build.
+5. Inspect gaps, hand contact, face and silhouette even with zero misses. Resolve significant errors before the texture draft. If views disagree, use the best view for that dimension and report the tradeoff. For Blender-only builds use the same checks with flat orthographic renders. Never infer a match from point counts alone.
 
 This example uses full image pixels from the top left, with x right and y down.
 
@@ -63,4 +66,4 @@ Follow [the local Blender workflow](references/build.md). For existing sheets, s
 
 ## Verify the result
 
-Compare actual renders to the supplied or generated reference at the same orientation and scale. Check silhouette, face, markings and stud placement against the handoff. For baked studs verify nonzero `stud_bevel_pixels` and clean exclusions in the texture. Report remaining deviations. Fix the largest differences in silhouette, proportions and feature placement before texture polish. Look for floating pieces, double eyes, holes at full gape, seams, foot sliding and clipped extremities. Sample loops and extreme poses and reopen exports. Report measured triangles, bones, material count, textures and what was tested. Distinguish the rest-pose GLB option from animated delivery. Only perform Studio work when requested.
+Repeat the comparison on the finished render against the controlling image at the same orientation and scale. Label inferred details, conceptual views and real renders clearly. Check silhouette, face, markings and stud placement against the handoff. For baked studs verify nonzero `stud_bevel_pixels` and clean exclusions in the texture. Report remaining deviations. Fix the largest differences in silhouette, proportions and feature placement before texture polish. Look for floating pieces, double eyes, holes at full gape, seams, foot sliding and clipped extremities. Sample loops and extreme poses and reopen exports. Report measured triangles, bones, material count, textures and what was tested. Distinguish the rest-pose GLB option from animated delivery. Only perform Studio work when requested.

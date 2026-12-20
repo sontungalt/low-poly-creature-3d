@@ -55,10 +55,12 @@ def bake(g, recipe, out, draft):
         raise ValueError(f"Unknown material names {missing}")
     # Let a recipe change the paint and glow without forking the baker.
     paint, paint_metal = recipe.get("MARKING", ("CF5B17", 0.25))
+    paint = recipe.get("MARKING_COLOR", paint)
+    paint_metal = recipe.get("MARKING_METAL", paint_metal)
     emission = recipe.get("EMISSION", {})
     if set(emission) - set(g["mats"]):
         raise ValueError("EMISSION keys must be materials used in this mesh")
-    for color in (paint, *emission.values()):
+    for color in (paint, recipe.get("HALO_COLOR", "FFFFFF"), *emission.values()):
         if not isinstance(color, str) or len(color) != 6 or len(bytes.fromhex(color)) != 3:
             raise ValueError("Use six hex digits for paint and emission colors")
     if not 0 <= paint_metal <= 1:
@@ -241,43 +243,50 @@ def bake(g, recipe, out, draft):
     metal[stripes] = paint_metal
     M = mat("ivory", "porcelain")
     scuff = (M | stripes) & (worn > 1.88) & (dust > 0.19)
-    if "MARKING" in recipe:
+    if any(key in recipe for key in ("MARKING", "MARKING_COLOR", "MARKING_METAL")):
         scuff &= ~stripes
     rgb[scuff] = [153, 102, 55]
     rough += 0.023 * cloud + 0.054 * pit + 0.019 * grain + 0.047 * dust
     rgb *= (1 + 0.028 * cloud + 0.024 * grain + 0.023 * dust + 0.009 * pit + 0.018 * wave)[:, None]
     shadow = np.clip((1 - 0.60 * ao**1.32) * (1 - recipe.get("CAST", 0.216) * cast), 0.272, 1.0)
     shadow *= 0.975 + 0.040 * n[:, 2] + 0.038 * (z / 10)
-    G = mat("eye", "light", "ember")
+    # Recipes with explicit emitters own the full set, including an empty set.
+    # Otherwise retain the original Guardian lighting for existing designs.
+    custom = "EMISSION" in recipe
+    G = mat(*emission) if custom else mat("eye", "light", "ember")
     if "stud_relief" in recipe:
         relief = np.asarray(recipe["stud_relief"](x, y, z, tag), dtype="f")
         if relief.shape != x.shape or not np.isfinite(relief).all() or np.any(np.abs(relief) > 0.5):
             raise ValueError("stud_relief must return one finite offset in [-0.5, 0.5] per sample")
-        protected = G | mat(*emission) if emission else G
+        protected = G | mat("eye", "light", "ember")
         relief = np.where(protected, 0, relief)
         rgb *= (1 + relief)[:, None]
         report["stud_bevel_pixels"] = int(np.count_nonzero(relief))
     shadow[G] = 1
     rgb *= shadow[:, None]
     emit = np.zeros_like(rgb)
-    r = recipe["glass"](x, y, z) if "glass" in recipe else np.zeros_like(x)
-    m = mat("light")
-    rgb[m] = [255, 177, 51]
-    emit[m] = np.array([255, 156, 24]) * np.clip(
-        1.45 - 1.22 * r[m, None] + 0.08 * cloud[m, None] + 0.025 * dust[m, None], 0.32, 1
-    )
-    m = mat("eye")
-    emit[m] = [255, 190, 60]
-    m = mat("ember")
-    emit[m] = [246, 81, 14]
-    # warm reflected light around lens and grille
+    if not custom:
+        r = recipe["glass"](x, y, z) if "glass" in recipe else np.zeros_like(x)
+        m = mat("light")
+        if "light" not in recipe.get("PALETTE", {}):
+            rgb[m] = [255, 177, 51]
+        emit[m] = np.array([255, 156, 24]) * np.clip(
+            1.45 - 1.22 * r[m, None] + 0.08 * cloud[m, None] + 0.025 * dust[m, None], 0.32, 1
+        )
+        emit[mat("eye")] = [255, 190, 60]
+        emit[mat("ember")] = [246, 81, 14]
+    # Local reflected color around glow sources.
     halo = np.zeros_like(x)
     for center, radius, rate in recipe.get("GLOWS", []):
         halo += np.exp(-rate * (np.linalg.norm(pt - np.asarray(center, dtype="f"), axis=1) - radius).clip(0))
     if "halos" in recipe:
         halo += recipe["halos"](x, y, z)
-    rgb[~G] += halo[~G, None] * [38, 15, 0]
-    emit[~G] += halo[~G, None] * [52, 23, 3]
+    if "HALO_COLOR" in recipe:
+        rgb[~G] += halo[~G, None] * np.array(list(bytes.fromhex(recipe["HALO_COLOR"]))) * 0.16
+    else:
+        rgb[~G] += halo[~G, None] * [38, 15, 0]
+        if not custom:
+            emit[~G] += halo[~G, None] * [52, 23, 3]
     for material, color in emission.items():
         emit[mat(material)] = list(bytes.fromhex(color))
     near = distance_transform_edt(ids < 0, return_distances=False, return_indices=True)
@@ -298,7 +307,7 @@ def bake(g, recipe, out, draft):
     save("Roughness", rough * 255)
     save("Light", emit)
     report["stripes_pixels"] = int(stripes.sum())
-    report["lit_pixels"] = int(np.any(emit, axis=1).sum()) if emission else int(G.sum())
+    report["lit_pixels"] = int(np.any(emit, axis=1).sum()) if custom else int(G.sum())
     report["shadow_range"] = [float(shadow.min()), float(shadow.max())]
     print("Maps ready", flush=True)
     return uv, report

@@ -4,6 +4,7 @@ from pathlib import Path
 import argparse
 import contextlib
 import json
+import math
 import os
 import re
 import runpy
@@ -37,17 +38,22 @@ def main():
     parser.add_argument("recipe", type=Path, help="Python geometry and paint recipe")
     parser.add_argument("--out", required=True, type=Path, help="New or empty output directory")
     parser.add_argument("--blender", help="Override Blender executable")
-    parser.add_argument("--draft", action="store_true", help="Fast 768px bake, 640px preview")
+    quality = parser.add_mutually_exclusive_group()
+    quality.add_argument("--draft", action="store_true", help="Fast 768px bake, 640px preview")
+    quality.add_argument("--clay", action="store_true", help="Neutral PNGs and measurements only, skip the bake")
     parser.add_argument("--quiet", action="store_true", help="Write verbose output to build.log and print a short summary")
-    parser.add_argument("--views", action="store_true", help="Also render front, side and back")
+    parser.add_argument("--views", action="store_true", help="Also render front, both sides, back and top")
     parser.add_argument("--glb", action="store_true", help="Export and re-import a rest-pose GLB")
     parser.add_argument("--motion", type=Path, help="Optional Blender Python hook for this skeleton")
     a = parser.parse_args()
+    if a.clay and (a.motion or a.glb):
+        parser.error("--clay is a shape check only. Remove --motion and --glb.")
     out = a.out.expanduser().resolve()
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise SystemExit(f"Choose a fresh output folder. {out} already contains data.")
     blender = find_blender(a.blender)
     sys.dont_write_bytecode = True
+    import numpy as np
     from shapes import g
 
     recipe = runpy.run_path(str(a.recipe.expanduser().resolve(strict=True)))
@@ -63,8 +69,20 @@ def main():
             raise ValueError("Use one root bone")
     elif a.motion:
         raise ValueError("The motion hook needs a skeleton")
+    lens = float(recipe.get("LENS_MM", 56))
+    if not math.isfinite(lens) or not (lens == 0 or 10 <= lens <= 500):
+        parser.error("Use LENS_MM = 0 for orthographic or a lens from 10 to 500 mm.")
+    landmarks = recipe.get("LANDMARKS", {})
+    if not isinstance(landmarks, dict) or any(
+        not isinstance(key, str) or not key or np.shape(pt) != (3,) or not np.isfinite(pt).all()
+        for key, pt in landmarks.items()
+    ):
+        parser.error("LANDMARKS maps each feature name to a finite world-space (x, y, z).")
     opts = dict(
         name=name,
+        clay=a.clay,
+        lens=lens,
+        landmarks=landmarks,
         draft=a.draft,
         views=a.views,
         glb=a.glb,
@@ -80,9 +98,9 @@ def main():
         mechanical_bones=len(g["bones"]),
         skipped_fasteners=g.get("missed_bolts", []),
         draft=a.draft,
+        clay=a.clay,
     )
     out.mkdir(exist_ok=True, parents=True)
-    (out / "textures").mkdir()
     if not a.quiet:
         print(json.dumps(report)[:850], flush=True)
         render(blender, out, recipe, opts, report)
@@ -94,13 +112,13 @@ def main():
         print(f"Build details: {log}", file=sys.stderr)
         render(blender, out, recipe, opts, report, stream)
     result = json.loads((out / "checks.json").read_text(encoding="utf-8"))
-    info = result["bake"]
+    info = result.get("bake", {})
     summary = dict(
-        name=name, draft=a.draft, triangles=result["triangles"], atlas=info["size"],
-        stud_pixels=info.get("stud_bevel_pixels", 0), uv_overdraw=info["overdraw_pixels"],
+        name=name, draft=a.draft, clay=a.clay, triangles=result["triangles"], atlas=info.get("size"),
+        stud_pixels=info.get("stud_bevel_pixels", 0), uv_overdraw=info.get("overdraw_pixels"),
         bad_edges=result["bad_edges"], degenerate=result["degenerate_faces"],
         intersections=len(result["self_intersections"]), islands=len(result["contact_islands"]),
-        packed=len(result["packed_images"]), actions=list(result["actions"]),
+        packed=len(result.get("packed_images", [])), actions=list(result["actions"]),
         checks=str(out / "checks.json"),
     )
     print(json.dumps(summary))
@@ -109,16 +127,18 @@ def main():
 def render(blender, out, recipe, opts, report, stream=None):
     import numpy as np
     from shapes import g
-    from bake import bake
-
     root = Path(__file__).resolve().parent
-    uv, report["bake"] = bake(g, recipe, out / "textures", opts["draft"])
+    if not opts["clay"]:
+        from bake import bake
+        (out / "textures").mkdir()
+        uv, report["bake"] = bake(g, recipe, out / "textures", opts["draft"])
     with tempfile.TemporaryDirectory(prefix="creature-") as folder:
         tmp = Path(folder)
         (tmp / "input.json").write_text(
             json.dumps([g, opts, report], default=lambda x: x.tolist()), encoding="utf-8"
         )
-        np.save(tmp / "uv.npy", uv)
+        if not opts["clay"]:
+            np.save(tmp / "uv.npy", uv)
         if stream:
             stream.flush()
         subprocess.run(

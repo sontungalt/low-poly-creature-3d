@@ -33,9 +33,19 @@ with the reference.
 
 Claude reads the images and notes directly. If you switch machines, transfer the entire sheets folder. A single existing image also works. Keep generated art in `work/` to exclude it from version control.
 
+## Recreate a single reference in Claude Code
+
+Attach your image or provide its path. Try this prompt in a new session.
+
+> /low-poly-creature-3d Recreate the attached figure in Blender. Keep my original as the guide for visible shapes and colors. Compare a clay render from the same angle, fix the biggest mismatches and show the final render. Tell me which details you inferred.
+
+The [matching guide](references/matching.md) covers lens settings, the six views from `--clay --views`, and the [comparison tool](scripts/compare.py). Its local overlay slider keeps the proportions intact and lists landmark offsets. Store reports in your project work folder. The HTML embeds both images.
+
+Use [custom colors](references/build.md#match-the-palette) for markings, reflected light and glowing materials. If your v1.1 recipe used `EMISSION` to override one color, include all materials you want to glow in that dictionary. Recipes without an explicit `EMISSION` retain the default Guardian lighting.
+
 ## Fast Mode
 
-Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. The v1.1.0 builder includes the [geometry helpers](scripts/creature.py).
+Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. The builder includes the [geometry helpers](scripts/creature.py).
 
 **Make the references in Astra 6.3**
 
@@ -264,7 +274,7 @@ If Blender is outside the usual install location, add `--blender` followed by it
 | --- | --- |
 | `Breakwater.blend` | Packed textures, rig, and Idle, Walk, Kick and Steam actions |
 | `Breakwater.glb` | Rest-pose mesh and skeleton for import checks |
-| `Preview.png`, `Front.png`, `Side.png`, `Back.png` | Silhouette, proportions, seams and shading |
+| `Preview.png`, `Front.png`, `Side.png`, `Opposite.png`, `Back.png`, `Top.png` | Silhouette, proportions, seams and shading |
 | `textures/` | Color, roughness, metalness, emission and a separate shadow pass |
 | `checks.json` | Mesh diagnostics, bone counts, actions and GLB reimport result |
 

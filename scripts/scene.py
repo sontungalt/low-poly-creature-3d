@@ -3,7 +3,7 @@
 import sys, json, runpy, bpy, bmesh, numpy as np
 from pathlib import Path
 from math import pi, radians, sin, cos
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 if not bpy.app.background:
@@ -12,6 +12,7 @@ w, out = [Path(x) for x in sys.argv[sys.argv.index("--") + 1 :]]
 g, opts, report = json.loads((w / "input.json").read_text(encoding="utf-8"))
 name = opts["name"]
 draft = opts["draft"]
+clay = opts["clay"]
 
 
 def add(c, o):
@@ -60,8 +61,9 @@ me = bpy.data.meshes.new(name + " armor")
 me.from_pydata(g["verts"], [], g["faces"])
 me.update()
 ob = add(unit, bpy.data.objects.new(name, me))
-uv = np.load(w / "uv.npy")
-me.uv_layers.new(name="Unique UVs").data.foreach_set("uv", np.ascontiguousarray(uv.flatten(), "f"))
+if not clay:
+    uv = np.load(w / "uv.npy")
+    me.uv_layers.new(name="Unique UVs").data.foreach_set("uv", np.ascontiguousarray(uv.flatten(), "f"))
 me.polygons.foreach_set("use_smooth", np.array(g["issmooth"], dtype=bool))
 regions = list(dict.fromkeys(g["groups"]))
 ob["Parts"] = "  ".join(str(i) + " " + n for i, n in enumerate(regions))
@@ -120,15 +122,17 @@ def audit(V):
 
 
 audit(g["verts"])
-mat = bpy.data.materials.new("Porcelain • baked brass")
+mat = bpy.data.materials.new("Study clay" if clay else name + " • baked")
 me.materials.append(mat)
 mat.use_nodes = True
 nt = mat.node_tree
 p = nt.nodes.get("Principled BSDF")
-p.inputs["Emission Strength"].default_value = 1.93
-for j, (n, sock) in enumerate(
-    [("Color", "Base Color"), ("Metal", "Metallic"), ("Roughness", "Roughness"), ("Light", "Emission Color")]
-):
+p.inputs["Emission Strength"].default_value = 0.0 if clay else 1.93
+maps = [("Color", "Base Color"), ("Metal", "Metallic"), ("Roughness", "Roughness"), ("Light", "Emission Color")]
+if clay:
+    p.inputs["Base Color"].default_value = (0.44, 0.44, 0.44, 1)
+    p.inputs["Roughness"].default_value = 0.9
+for j, (n, sock) in enumerate([] if clay else maps):
     a = nt.nodes.new("ShaderNodeTexImage")
     a.location = (-550, 385 - j * 320)
     a.label = n
@@ -304,22 +308,31 @@ p.inputs["Metallic"].default_value = 0.21
 
 fl.location = origin
 fl.scale = (scale,) * 3
+if clay:
+    fl.hide_render = True
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = "RGBA"
+    bg.inputs[0].default_value = (0.65, 0.65, 0.65, 1)
+    for lamp in studio.objects:
+        if lamp.type == "LIGHT":
+            lamp.data.color = (1, 1, 1)
+            lamp.data.energy *= 0.62 if lamp.name in ("Key", "Softbox") else 0.16
 
 
 def camera(label, yaw, pitch, ortho=False):
     y = radians(yaw)
     a = radians(pitch)
     axis = Vector((sin(y) * cos(a), -cos(y) * cos(a), sin(a)))
-    rot = (-axis).to_track_quat("-Z", "Y")
+    rot = Quaternion() if pitch == 90 and yaw == 0 else (-axis).to_track_quat("-Z", "Y")
     basis = np.array(rot.to_matrix())
     local = (pts - center) @ basis
     data = bpy.data.cameras.new(label)
     obj = add(studio, bpy.data.objects.new(label, data))
-    data.lens = 56
+    data.lens = opts["lens"] or 56
     target = 0.82
     if ortho:
         data.type = "ORTHO"
-        data.ortho_scale = extent / target
+        data.ortho_scale = max(extent, *np.ptp(local[:, :2], axis=0)) / target
         distance = 3 * extent
         offset = (local.max(axis=0) + local.min(axis=0)) / 2
     else:
@@ -334,67 +347,94 @@ def camera(label, yaw, pitch, ortho=False):
     return obj
 
 
+def measurements(cam, res):
+    # Pixel edges start at (0, 0) in the top left. Project the evaluated
+    # geometry and supplied world points through the actual render camera.
+    bpy.context.view_layer.update()
+    proj = cam.calc_matrix_camera(bpy.context.evaluated_depsgraph_get(), x=res, y=res)
+    matrix = np.array(proj @ cam.matrix_world.inverted())
+    def project(xyz):
+        clip = np.column_stack((xyz, np.ones(len(xyz)))) @ matrix.T
+        if np.any(clip[:, 3] <= 0):
+            raise ValueError("Point behind camera. Check LANDMARKS and camera settings.")
+        return (clip[:, :2] / clip[:, 3:] * [1, -1] + 1) * (res / 2)
+    xy = project(pts)
+    labels = opts["landmarks"]
+    marks = dict(zip(labels, project(list(labels.values())).round(3).tolist())) if labels else {}
+    return dict(size=[res, res], bounds=np.r_[xy.min(0), xy.max(0)].round(3).tolist(),
+                points=marks, lens_mm=0 if cam.data.type == "ORTHO" else cam.data.lens)
+
+
 def shoot(camera, yaw, stem, res):
     fl.rotation_euler.z = radians(yaw)
     sc.camera = camera
     sc.render.resolution_x = sc.render.resolution_y = res
-    sc.cycles.samples = 5 if draft else (28 if stem == "Preview" else 12)
+    sc.cycles.samples = 4 if clay else 5 if draft else (28 if stem == "Preview" else 12)
+    report.setdefault("views", {})[stem] = measurements(camera, res)
     sc.render.filepath = str(out / (stem + ".png"))
     bpy.ops.render.render(write_still=True)
 
 
 if opts["views"]:
-    for title, yaw in [("Front", 0), ("Side", 90), ("Back", 180)]:
-        shoot(camera(title, yaw, 0, True), yaw, title, 448 if draft else 840)
-hero = camera("Portrait", opts["yaw"], opts["pitch"])
-shoot(hero, opts["yaw"], "Preview", 640 if draft else 1200)
-sc.render.filepath = "//renders/" + name + "_"
-for o in studio.objects:
-    o.hide_select = True
-    if o.type == "CAMERA" and o != hero:
-        o.hide_set(True)
-select_body()
-for scr in bpy.data.screens:
-    for area in scr.areas:
-        if area.type == "VIEW_3D":
-            sp = area.spaces.active
-            sp.overlay.show_overlays = False
-            sp.shading.type = "MATERIAL"
-            sp.shading.use_scene_lights = True
-            sp.shading.use_scene_world = True
-            sp.camera = hero
-            sp.region_3d.view_location = Vector(center)
-            sp.region_3d.view_distance = extent * 1.9
-            sp.region_3d.view_rotation = hero.rotation_euler.to_quaternion()
-            sp.region_3d.view_perspective = "CAMERA"
-            sp.region_3d.view_camera_zoom = 9
-bpy.ops.file.pack_all()
-blend = out / (name + ".blend")
-bpy.ops.wm.save_as_mainfile(filepath=str(blend), relative_remap=True)
-bpy.ops.wm.open_mainfile(filepath=str(blend), load_ui=False)
-body = bpy.data.objects[name]
-textures = [node.image for node in body.data.materials[0].node_tree.nodes if node.type == "TEX_IMAGE"]
-assert len(textures) == 4 and all(img.packed_file for img in textures)
-assert len(body.data.polygons) == len(g["faces"]) and len(body.data.uv_layers) == 1
-assert sorted(report["actions"]) == sorted(act.name for act in bpy.data.actions)
-report["packed_images"] = sorted(img.name for img in textures)
-if g["bones"]:
-    arm = body.find_armature()
-    assert len(arm.data.bones) == report["blender_bones"]
-    assert all(len(v.groups) == 1 for v in body.data.vertices)
-if opts["glb"]:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(glb))
-    displays = {b.custom_shape for a in bpy.data.objects if a.type == "ARMATURE" for b in a.pose.bones}
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in displays]
-    assert len(meshes) == 1
-    mesh = meshes[0].data
-    mesh.calc_loop_triangles()
-    assert len(mesh.loop_triangles) == len(g["faces"]) and len(mesh.uv_layers) == 1
+    for title, yaw, pitch in [("Front", 0, 0), ("Side", 90, 0), ("Opposite", -90, 0),
+                              ("Back", 180, 0), ("Top", 0, 90)]:
+        shoot(camera(title, yaw, pitch, True), yaw, title, 512 if clay else 448 if draft else 840)
+hero = camera("Portrait", opts["yaw"], opts["pitch"], opts["lens"] == 0)
+shoot(hero, opts["yaw"], "Preview", 768 if clay else 640 if draft else 1200)
+
+
+def save_and_verify():
+    sc.render.filepath = "//renders/" + name + "_"
+    for o in studio.objects:
+        o.hide_select = True
+        if o.type == "CAMERA" and o != hero:
+            o.hide_set(True)
+    select_body()
+    for scr in bpy.data.screens:
+        for area in scr.areas:
+            if area.type == "VIEW_3D":
+                sp = area.spaces.active
+                sp.overlay.show_overlays = False
+                sp.shading.type = "MATERIAL"
+                sp.shading.use_scene_lights = True
+                sp.shading.use_scene_world = True
+                sp.camera = hero
+                sp.region_3d.view_location = Vector(center)
+                sp.region_3d.view_distance = extent * 1.9
+                sp.region_3d.view_rotation = hero.rotation_euler.to_quaternion()
+                sp.region_3d.view_perspective = "CAMERA"
+                sp.region_3d.view_camera_zoom = 9
+    bpy.ops.file.pack_all()
+    blend = out / (name + ".blend")
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend), relative_remap=True)
+    bpy.ops.wm.open_mainfile(filepath=str(blend), load_ui=False)
+    body = bpy.data.objects[name]
+    textures = [node.image for node in body.data.materials[0].node_tree.nodes if node.type == "TEX_IMAGE"]
+    assert len(textures) == 4 and all(img.packed_file for img in textures)
+    assert len(body.data.polygons) == len(g["faces"]) and len(body.data.uv_layers) == 1
+    assert sorted(report["actions"]) == sorted(act.name for act in bpy.data.actions)
+    report["packed_images"] = sorted(img.name for img in textures)
     if g["bones"]:
-        rigged = meshes[0].find_armature()
-        assert rigged and set(rigged.data.bones.keys()) == set(g["bones"])
-        assert all(len(v.groups) == 1 and v.groups[0].weight > 0.9999 for v in mesh.vertices)
-    report["glb_rest_pose_reimport"] = True
+        arm = body.find_armature()
+        assert len(arm.data.bones) == report["blender_bones"]
+        assert all(len(v.groups) == 1 for v in body.data.vertices)
+    if opts["glb"]:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=str(glb))
+        displays = {b.custom_shape for a in bpy.data.objects if a.type == "ARMATURE" for b in a.pose.bones}
+        meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in displays]
+        assert len(meshes) == 1
+        mesh = meshes[0].data
+        mesh.calc_loop_triangles()
+        assert len(mesh.loop_triangles) == len(g["faces"]) and len(mesh.uv_layers) == 1
+        if g["bones"]:
+            rigged = meshes[0].find_armature()
+            assert rigged and set(rigged.data.bones.keys()) == set(g["bones"])
+            assert all(len(v.groups) == 1 and v.groups[0].weight > 0.9999 for v in mesh.vertices)
+        report["glb_rest_pose_reimport"] = True
+
+
+if not clay:
+    save_and_verify()
 (out / "checks.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 print("Verified", name, report["contact_islands"], report["actions"], flush=True)

@@ -2,6 +2,8 @@
 
 ## Sheet to build from
 
+For a supplied design, attach the original to every new sheet generation. Describe what must stay unchanged, including silhouette, proportions, feature counts, expression, handedness and palette. Ask for the original camera view alongside the other angles. Name requested edits separately. Keep the main figure uncropped, leave clear space between views and align ground planes. Use a second detail sheet for hard-to-read features if helpful. When a generated panel contradicts the subject, correct the panel or explicitly use the original for that feature. For a Blender build, carry the visible decisions into the matching guide in the builder skill.
+
 Adapt this starting prompt to the requested subject. Supply the relevant images through the image tool. Save the chosen sheet and exact prompt with the model.
 
 Keep the default animal stud-free. When surface studs are explicitly requested, apply [the studded animal references](studded-animals.md) to every view and the final model.
@@ -10,7 +12,9 @@ Keep the default animal stud-free. When surface studs are explicitly requested, 
 
 For a multi-panel production sheet, match the provided example panel for panel. A useful default is a top title and subtitle, left hero, a six-view turnaround on the right over scale and blockout/wireframe/textured progression, exploded parts at lower left beside labeled PBR swatches, action silhouettes and effects icons. Finish with technical targets and a four-shot action strip. Treat figures on a concept sheet as design targets. Verify actual geometry and clips separately.
 
-## Surface recipe
+## Guardian example palette
+
+These values describe the included Guardian only. For a different subject derive colors and materials from its own reference.
 
 | Role | Original sRGB | Metalness | Roughness |
 | --- | --- | --- | --- |
