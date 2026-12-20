@@ -53,6 +53,16 @@ def bake(g, recipe, out, draft):
     missing = set(g["mats"]) - cols.keys()
     if missing:
         raise ValueError(f"Unknown material names {missing}")
+    # Let a recipe change the paint and glow without forking the baker.
+    paint, paint_metal = recipe.get("MARKING", ("CF5B17", 0.25))
+    emission = recipe.get("EMISSION", {})
+    if set(emission) - set(g["mats"]):
+        raise ValueError("EMISSION keys must be materials used in this mesh")
+    for color in (paint, *emission.values()):
+        if not isinstance(color, str) or len(color) != 6 or len(bytes.fromhex(color)) != 3:
+            raise ValueError("Use six hex digits for paint and emission colors")
+    if not 0 <= paint_metal <= 1:
+        raise ValueError("MARKING metalness must be in [0, 1]")
     v = np.asarray(g["verts"], np.float32)
     face = np.array(g["faces"], np.uint32)
     f = v[face]
@@ -227,10 +237,12 @@ def bake(g, recipe, out, draft):
         stripes = np.asarray(recipe["markings"](x, y, z, tag), bool)
         if stripes.shape != x.shape:
             raise ValueError("markings must return a Boolean array with the same shape as x")
-    rgb[stripes] = [207, 91, 23]
-    metal[stripes] = 0.25
+    rgb[stripes] = list(bytes.fromhex(paint))
+    metal[stripes] = paint_metal
     M = mat("ivory", "porcelain")
     scuff = (M | stripes) & (worn > 1.88) & (dust > 0.19)
+    if "MARKING" in recipe:
+        scuff &= ~stripes
     rgb[scuff] = [153, 102, 55]
     rough += 0.023 * cloud + 0.054 * pit + 0.019 * grain + 0.047 * dust
     rgb *= (1 + 0.028 * cloud + 0.024 * grain + 0.023 * dust + 0.009 * pit + 0.018 * wave)[:, None]
@@ -241,7 +253,8 @@ def bake(g, recipe, out, draft):
         relief = np.asarray(recipe["stud_relief"](x, y, z, tag), dtype="f")
         if relief.shape != x.shape or not np.isfinite(relief).all() or np.any(np.abs(relief) > 0.5):
             raise ValueError("stud_relief must return one finite offset in [-0.5, 0.5] per sample")
-        relief = np.where(G, 0, relief)
+        protected = G | mat(*emission) if emission else G
+        relief = np.where(protected, 0, relief)
         rgb *= (1 + relief)[:, None]
         report["stud_bevel_pixels"] = int(np.count_nonzero(relief))
     shadow[G] = 1
@@ -265,6 +278,8 @@ def bake(g, recipe, out, draft):
         halo += recipe["halos"](x, y, z)
     rgb[~G] += halo[~G, None] * [38, 15, 0]
     emit[~G] += halo[~G, None] * [52, 23, 3]
+    for material, color in emission.items():
+        emit[mat(material)] = list(bytes.fromhex(color))
     near = distance_transform_edt(ids < 0, return_distances=False, return_indices=True)
 
     def tex(v):
@@ -283,7 +298,7 @@ def bake(g, recipe, out, draft):
     save("Roughness", rough * 255)
     save("Light", emit)
     report["stripes_pixels"] = int(stripes.sum())
-    report["lit_pixels"] = int(G.sum())
+    report["lit_pixels"] = int(np.any(emit, axis=1).sum()) if emission else int(G.sum())
     report["shadow_range"] = [float(shadow.min()), float(shadow.max())]
     print("Maps ready", flush=True)
     return uv, report
