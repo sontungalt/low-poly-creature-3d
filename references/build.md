@@ -12,6 +12,40 @@ $python = Join-Path $HOME '.codex/venvs/low-poly-creature-3d/Scripts/python.exe'
 
 Set `$project` to the allowed working folder. The builder uses Blender in a new background process with four threads. Pass `--blender "/path/to/blender"` if needed. Draft uses 768 px, 8+4 rays and a 640 px preview. Omit it for a 2048 px bake with 36+12 samples and a 1200 px portrait. The builder leaves the source design file in place. Where the job restricts temporary files, set TEMP, TMP and TMPDIR to a subfolder there first.
 
+## Fast Mode
+
+Use an existing Python environment with the [requirements](../scripts/requirements.txt). Run trusted Python recipes only. Use absolute project paths if the skill is installed elsewhere. Examples assume the project root. Use a fresh output path each time.
+
+```sh
+python -B scripts/build.py work/toad/design.py --out work/toad/d1 --draft --views --quiet
+# After correcting the draft
+python -B scripts/build.py work/toad/design.py --out work/toad/final --views --quiet
+```
+
+`--quiet` saves verbose bake and Blender output to `build.log`. On failure inspect its tail. Check `checks.json` and the images themselves. `--views` adds front, side and back. Render any extra required views separately. Keep requested motion and export checks in the final. The optional `--glb` is rest pose only.
+
+Start a recipe with the relevant parts below. Use the handoff's origin and facing. For H-normalized rows, use `S = 10 / longest_span_in_H` to get model units. Pass raw rows with `scale=S` to limbs. Scale other coordinates once. Keep physical size separate. Fit the proportions to the artwork.
+
+```python
+from shapes import oval
+from creature import limbs, stamps
+
+NAME = "Toad"
+S = 7  # example units per H
+PALETTE = {"skin": ("908337", 0, .78)}
+oval("Belly", (0, 0, 3), (2, 1.5, 2.8), "skin", None)
+arms = [(.20, 0, .54, .09), (.33, 0, .40, .08), (.34, -.12, .29, .06)]
+axes = limbs("amphibian", {"arm": arms}, "skin", scale=S)
+# Only for requested baked studs. Only include eligible groups.
+stud_relief = stamps({**axes, "Belly": ((0,0,0), (0,0,5), 1.8)}, pitch=.08*S, inset=True)
+```
+
+- Use `bone(name, head, tail, parent=None)`, `oval(label, center, xyz_radii, material, driver)` and `form(label, center, rows, material, driver, n=12, pow=1)` from shapes. Form rows are local (z, x_radius, y_radius[, dx, dy]). Use nonzero radii. Front is −Y and +X is anatomical left.
+- [limbs](../scripts/creature.py) takes measured left chains of (x,y,z,radius). Supply any subset. `biped` uses arm and leg (3 rows each). `amphibian` uses arm (3), hind (4). `quadruped` uses fore and hind (4 each). `dragon` also allows wing (4). Order joints outward from the body. Use `"arm.R"` alongside `"arm"` for a right-side override in actual coordinates. Add hands, feet, membranes and distinct contours separately.
+- Omit parents for static meshes. For a rig pass e.g. `parents={"arm":"Chest"}` after defining the parent. Keys follow `chain.segment.L` or `.R` for both groups and bones. Arm uses upper/fore, leg uses thigh/shin, fore uses upper/fore/pastern, hind uses thigh/shin/hock (tarsus for amphibians) and wing uses upper/fore/spar. Bind the rest of the body too. Check pivots and overlaps in motion. Use custom lofts where the shapes demand them.
+- `stamps` accepts group names mapped to `"xy"`, `"xz"`, `"yz"` or a tube (start, end, radius) in model units. It uses the existing baker. Default fill .48, contrast .14, raised lighting. Use disjoint labels, exclude sensitive details and verify nonzero stud pixels and visible rims. Use custom masks for irregular surfaces.
+- To recolor `markings`, set `MARKING = ("415130", 0.0)` (sRGB hex and metalness). Set e.g. `EMISSION = {"gem": "167868"}` for a material used by the mesh. Other recipes keep the original paint and lighting.
+
 ## Making a new design
 
 Write a recipe in the project. The builder provides [shapes](../scripts/shapes.py) on the Python import path. Design for a 10-unit maximum dimension, feet at z=0, front toward −Y, +X on the character’s left. Scale to the requested game size at export or import. Work from a measured contour. Use distinct rings at bends, thin chamfer transitions at exposed lips and fewer vertices on hidden joints. Use [guardian.py](../assets/guardian.py) as a worked example of the methods below.
