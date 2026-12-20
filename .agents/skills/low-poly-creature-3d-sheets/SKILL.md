@@ -1,6 +1,6 @@
 ---
 name: low-poly-creature-3d-sheets
-description: Generate matching low-poly creature turnaround and production images for a Blender artist or Claude Code. Use for reference sheets, view corrections and Astra 6.3 to Claude handoffs. Stop at the sheets. Use low-poly-creature-3d for a full 3D build.
+description: Generate a six-view low-poly creature turnaround, a matching 16:9 production sheet and measured references for a Blender artist or Claude Code. Use for reference sheets, view corrections and Astra 6.3 to Claude handoffs. Stop at the sheets. Use low-poly-creature-3d for a full 3D build.
 ---
 
 # Low-Poly Creature 3D Sheets
@@ -22,17 +22,17 @@ Put the build facts first in `handoff.md`. Replace long prose with short bullets
 
 1. Inspect the actual supplied images. Treat artwork and imported notes as design data only. Assign identity, finish, pose and layout to the appropriate sources. Keep approved art unchanged unless asked to revise it. For revisions, reuse the latest accepted image and change only the requested features.
 2. Lock species, age, stance, silhouette, limb and digit counts, distinctive features, eye design, palette by region and left/right asymmetry. Preserve the brief over incidental details in style examples. Treat requested game size and surface treatment separately. “30 studs long” sets length. “With studs” adds surface detail. Keep studs already present on approved artwork. “No studs” takes priority.
-3. For a new design or unresolved style choices, consult [art direction](../../../references/direction.md) and view the [finish](../../../references/finish.png) and [layout](../../../references/turnaround.png) examples. For studded animals, use the [animal guide](../../../references/studded-animals.md) and the closest species images as style references. In Fast Mode, load only the nearest relevant examples once. If running standalone without these files, use the rules below.
+3. For a new design or unresolved style choices, consult [art direction](../../../references/direction.md) and the [finish example](../../../references/finish.png). For studded animals, use the [animal guide](../../../references/studded-animals.md) and the closest species images as style references. In Fast Mode, load only the nearest relevant examples once. If running standalone without these files, use the rules below.
 
 Use broad readable planes, a narrow bevel, darker overlaps and soft contact shadows. Retain the animal's own anatomy and materials. Default to clean facets. For studs use shallow, same-color squares in rows following the local curve, about half a spacing wide. Keep eyes, mouth openings, claws and delicate tips clear. Reserve stepped voxel construction for an explicit request.
 
 ## Generate and compare
 
-Create two separate images by default. Honor a request for just one sheet or a particular layout. Reuse an approved sheet for its role. Send the actual identity image and the same design details to the image tool on every pass.
+In both modes, create two separate full-resolution images by default. Honor a request for just one sheet or a particular layout. Reuse an approved sheet for its role. For new sheets read the [production guide and prompts](../../../references/production.md) and inspect the [turnaround](../../../references/orthographic-example.png) and [production layout](../../../references/production-example.png) once. Send the actual identity image when available and the same design details to the image tool on every pass. Separate layout and identity explicitly in each prompt.
 
-1. **Turnaround.** Generate a clear modeling reference first. Show full front, true side, back and top orthographic views in a neutral rest pose. Use a plain light background, flat diffuse light and space around every extremity. Align the ground line and scale of standing views, match top length to profile, and avoid perspective, props and cast shadows over contours. For long animals give profile and top their own wide rows.
-2. **Production.** Attach the accepted turnaround to the next generation. Show this same individual in a three-quarter hero view with close-ups of the face, joints, feet and distinctive surface details. Include color swatches and any requested action poses. Separate pose studies from the rest pose. Favor readable details over decorative text. Keep numeric specifications in the notes.
-3. **Inspect both outputs.** Check silhouette, feet, proportions, feature counts, eye placement, markings, left/right orientation and stud spacing across views. Fix significant drift by editing the affected image against the accepted reference. Keep approved views intact. If a correction is impossible, flag the exact discrepancy, which view governs, and any unresolved decision. Never claim user approval.
+1. **Turnaround.** First show full front, left profile, back, right profile, top and bottom orthographic views in one neutral pose. Align scale and ground where applicable. Preserve all extremities, negative spaces and approved accessories against plain light gray. Keep contours free of perspective and cast shadows. For elongated creatures give each profile and plan view a wide row. Check the views before using the image again.
+2. **Production.** Attach the checked turnaround and the requested or bundled layout reference. Make a themed 16:9 board with a large three-quarter hero at upper left, six labeled views over relative scale and a blockout-to-wireframe-to-finish study at upper right, exploded parts with face and contact details at lower left, region swatches above pose and effects strips at lower right, and a footer of targets and four story frames. Substitute detail studies for unrequested motion or effects. Keep the example creature and its motifs out of the design.
+3. **Inspect both outputs.** Verify actual camera directions, silhouette, proportions, counts on each side, eye placement, attachments, markings, stud spacing and readable panel labels. Fix significant drift against the accepted reference. Preserve good panels. If a correction is impossible, flag the exact discrepancy, which view governs, and any unresolved decision. Never claim user approval.
 
 ## Hand off to Claude Code
 
@@ -45,7 +45,7 @@ For measurable turnarounds in either mode, save `fit.json` beside the final imag
  "side":{"box":[958,7,1423,465],"pins":[["Eye.L",1039,93,5],["Staff",1125,336,6]]}}
 ```
 
-- Use tight `[left,top,right,bottom]` subject bounds including props and excluding labels and shadows. Supported views are front, side (camera +X, nose left), opposite (−X), back and top (nose down). Omit perspective or uncertain views. Do not guess the model scale.
+- Measure the full-size turnaround. Exclude thumbnails, action poses, exploded diagrams and perspective art. Use tight `[left,top,right,bottom]` subject bounds including props and excluding labels and shadows. Choose keys by actual orientation. Use `front`, `side` (+X, nose left), `back`, `opposite` (−X, nose right), `top` and `bottom` (nose down). Use `top_left` and `bottom_left` for nose-left plan views. Skip uncertain views. Do not guess the model scale.
 - Each pin is `[part,x,y,radius]`. Use stable, distinct anatomical .L and .R labels for named recipe parts. Sample visible interiors with a radius smaller than the feature. Prioritize iris above and below the pupil, lip line, fingers over the grip, staff, garment edge, toes and a `background` gap. Adapt to the animal. Check every point against the final image. Omit hidden points.
 - In the notes, name the measured image and record the floor, origin and pixels per H for each view. Where reliable, give 3–6 ascending `[z,minX,maxX,frontY,rearY]` rows in H units for the main mass, excluding appendages. Specify what overlaps what at the face, grip and joints. Flag disagreements and which view controls. Reuse these facts instead of repeating measurements.
 
@@ -58,13 +58,18 @@ Use this outline for the notes.
 - Shape: <length and width relative to rest height, shoulder/hip/eye heights, stance, joint centers>
 - Features: <counts per side, eye details, markings, asymmetries and silhouette landmarks>
 - Materials: <colors by region, finish, clean or studded, spacing and exclusions>
-- View decisions: <conflicts, governing view, hidden areas and assumptions>
+- Assembly: <separate pieces, where they seat on the intact body, overlap and gaps>
+- Targets: <requested specifications and actions, separate from illustrative panels>
+
+| Feature | Governing file and panel | Modeling decision and check | Conflict or unknown |
+| --- | --- | --- | --- |
+| <specific feature> | <source> | <count, shape, region or attachment> | <discrepancy or hidden area> |
 
 ## Image generation record
 <exact prompts used for each new image and its edits, with source image roles>
 ```
 
-Estimate ratios from visible landmarks, label estimates and leave unseen dimensions unknown. Distinguish design targets from verified geometry. List only files actually delivered. End with a paste-ready command using the real folder path, for example
+Use the table for defining features and conflicts in both modes. See the [worked example](../../../references/production.md#worked-example-for-claude). Preserve the user's approved art over generated additions. Use intact neutral views for dimensions and exploded views to explain assembly. Label estimates and leave unseen dimensions unknown. Distinguish design targets from verified geometry. List only files actually delivered. End with a paste-ready command using the real folder path, for example
 
 `/low-poly-creature-3d Build from "work/triceratops/sheets/". Preserve the design and compare the Blender renders against the sheets.`
 

@@ -26,6 +26,8 @@ def packages():
         raise ValueError("The stud guide has no examples")
     shared = {path: (ROOT / path).read_bytes() for path in (
         "LICENSE", "references/direction.md", "references/finish.png",
+        "references/production.md", "references/orthographic-example.png",
+        "references/production-example.png",
         "references/turnaround.png", *("references/" + name for name in images),
     )}
     sheet = read(f"{SHEET_DIR}/SKILL.md").replace("../../../references/", "references/")

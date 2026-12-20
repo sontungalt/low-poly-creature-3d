@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 
 from creature import sections
-from compare import compare as compare_render, read_view
+from compare import compare as compare_render, nose_left, page, read_view
 from fit import compare
 from shapes import box, g
 
@@ -38,6 +38,19 @@ class FitTests(unittest.TestCase):
         self.assertEqual(result["offsets"][0]["distance"], 0)
         with self.assertRaisesRegex(ValueError, "snout"):
             compare_render(ref, {**model, "points": {}})
+
+    def test_wide_plan_overlay_preserves_landmark_side(self):
+        image = self.out / "bottom.png"
+        Image.new("RGB", (80, 120)).save(image)
+        view = read_view(image, {"bounds": [4, 15, 74, 115], "points": {"tip": (64, 105)}})
+        model = nose_left(view)
+        self.assertEqual(model["bounds"], (5, 4, 105, 74))
+        ref = dict(view, center=(110, 78), span=(200, 140), points={"tip": (30, 128)})
+        result = compare_render(ref, model)
+        self.assertEqual(result["span_change_percent"], 0)
+        self.assertEqual(result["offsets"][0]["distance"], 0)
+        self.assertIn('translate(120 0) rotate(90)', page(ref, model, result))
+        self.assertEqual(view["points"]["tip"], (64, 105))
 
     def test_bad_panel_bounds(self):
         image = self.out / "panel.png"
@@ -75,6 +88,22 @@ class FitTests(unittest.TestCase):
         hidden = result["back"]["pins"][0]
         self.assertEqual(hidden["at_point"], "Cape")
         self.assertIsNone(hidden["nearest_px"])
+
+    def test_shell_and_belly_from_both_panel_orientations(self):
+        # An off-center stack catches a wrong camera side, a mirror and a roll.
+        box("Shell.L", (1, -2, 2), (.5, .5, .5), "ivory", None)
+        box("Belly.L", (1, -2, 1), (.5, .5, .5), "ivory", None)
+        spec = {"box": [0, 0, 200, 200], "anchor": [100, 100, 30]}
+        pins = {
+            "top": ["Shell.L", 130, 160],
+            "bottom": ["Belly.L", 70, 160],
+            "top_left": ["Shell.L", 40, 130],
+            "bottom_left": ["Belly.L", 40, 70],
+        }
+        views = {key: dict(spec, pins=[pin]) for key, pin in pins.items()}
+        report = compare(g, {}, views, self.out, 200)
+        for key, pin in pins.items():
+            self.assertEqual(report[key]["pins"][0]["at_point"], pin[0], key)
 
     def test_occluded_sliver_and_bounds(self):
         box("Eye", (0, 0, 1), (2, 1, 2), "ivory", None)

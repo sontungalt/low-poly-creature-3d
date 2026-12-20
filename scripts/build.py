@@ -42,7 +42,7 @@ def main():
     quality.add_argument("--draft", action="store_true", help="Fast 768px bake, 640px preview")
     quality.add_argument("--clay", action="store_true", help="Neutral PNGs and measurements only, skip the bake")
     parser.add_argument("--quiet", action="store_true", help="Write verbose output to build.log and print a short summary")
-    parser.add_argument("--views", action="store_true", help="Also render front, both sides, back and top")
+    parser.add_argument("--views", action="store_true", help="Also render front, both sides, back, top and bottom")
     parser.add_argument("--glb", action="store_true", help="Export and re-import a rest-pose GLB")
     parser.add_argument("--motion", type=Path, help="Optional Blender Python hook for this skeleton")
     a = parser.parse_args()

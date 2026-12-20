@@ -8,6 +8,20 @@ Use the user's latest correction and approved view. Distinguish a subject refere
 
 Write a short project note before modeling. Include the controlling image and intended changes, pose, camera side and projection, color regions, distinctive shapes, feature counts and uncertain areas. Record the gaps that must stay open, such as a forearm against the ribs, light between horns or a hole through an emblem. Count rays, claws, segments and paired marks on each side. Record which patterns repeat and which mirror. A single picture cannot establish exact depth or the hidden back.
 
+## Read a production sheet
+
+Open the user's actual images and keep the supplied subject and latest decisions in control. If you only have a board, inspect its panels individually at original resolution. Use a clearly readable neutral panel for a coarse proportion check, omit unreliable pins, and match the hero in its own camera. Do not invent a missing view.
+
+| Question | Source to use | Check in the build |
+| --- | --- | --- |
+| What defines the mass? | Full neutral profiles for length and height, front and back for widths, top for sweep | Fix the rest silhouette and gaps in clay before adding detail. Check asymmetric markings on each actual flank. |
+| Where do parts meet? | Exploded shapes and detail crops, then their seats on the intact animal | Reassemble the pieces. Verify overlaps at rest and clearance at a motion extreme. |
+| Which regions glow or carry studs? | Neutral material boundaries, named swatches and approved close-ups | Compare under diffuse light first. Keep rim light, bloom and scenery out of base color. |
+| Which details are uncertain? | Conflicts between panels, cropped parts and hidden surfaces | Pick the strongest evidence for each feature and state the remaining uncertainty. See the [worked example](production.md#worked-example-for-claude). |
+| What must be delivered? | User's brief and confirmed scale or budget | Treat wireframes, action poses, effects, scale mascots and story frames as illustrative. Verify counts and exports on the real asset. |
+
+For the geometry check, `side` maps to Side.png (nose left) and `opposite` to Opposite.png (nose right). Top.png and Bottom.png both point nose down. The underside reverses horizontal handedness. For wide nose-left panels, use `top_left` or `bottom_left` directly in fit.json. When comparing those panels to Top.png or Bottom.png, add `--nose-left` to compare.py. It turns the render and its landmarks clockwise a quarter turn in the overlay and offset calculations. Keep the reference and all input measurements in their original orientations. Never mirror the top to approximate the underside.
+
 ## Turn the drawing into editable shapes
 
 - Anchor the ground and centerline. Use several identifiable heights or positions along the spine. On an upright, unforeshortened drawing with top pixel T and ground B, the height fraction of a point at pixel y is `(B-y)/(B-T)`. For a long animal, sample stations along its body from snout to tail. Measure head size relative to the trunk, leg lengths, joint angles and stance separately.

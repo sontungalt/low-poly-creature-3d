@@ -323,7 +323,11 @@ def camera(label, yaw, pitch, ortho=False):
     y = radians(yaw)
     a = radians(pitch)
     axis = Vector((sin(y) * cos(a), -cos(y) * cos(a), sin(a)))
-    rot = Quaternion() if pitch == 90 and yaw == 0 else (-axis).to_track_quat("-Z", "Y")
+    if abs(pitch) == 90 and yaw == 0:
+        # Keep the nose down at both poles, matching the fit.py projections.
+        rot = Quaternion() if pitch > 0 else Quaternion((0, 0, 1, 0))
+    else:
+        rot = (-axis).to_track_quat("-Z", "Y")
     basis = np.array(rot.to_matrix())
     local = (pts - center) @ basis
     data = bpy.data.cameras.new(label)
@@ -372,12 +376,19 @@ def shoot(camera, yaw, stem, res):
     sc.cycles.samples = 4 if clay else 5 if draft else (28 if stem == "Preview" else 12)
     report.setdefault("views", {})[stem] = measurements(camera, res)
     sc.render.filepath = str(out / (stem + ".png"))
-    bpy.ops.render.render(write_still=True)
+    # The floor would conceal the underside. Preserve the clay/portrait setup.
+    previous = fl.hide_render
+    try:
+        if stem == "Bottom":
+            fl.hide_render = True
+        bpy.ops.render.render(write_still=True)
+    finally:
+        fl.hide_render = previous
 
 
 if opts["views"]:
     for title, yaw, pitch in [("Front", 0, 0), ("Side", 90, 0), ("Opposite", -90, 0),
-                              ("Back", 180, 0), ("Top", 0, 90)]:
+                              ("Back", 180, 0), ("Top", 0, 90), ("Bottom", 0, -90)]:
         shoot(camera(title, yaw, pitch, True), yaw, title, 512 if clay else 448 if draft else 840)
 hero = camera("Portrait", opts["yaw"], opts["pitch"], opts["lens"] == 0)
 shoot(hero, opts["yaw"], "Preview", 768 if clay else 640 if draft else 1200)

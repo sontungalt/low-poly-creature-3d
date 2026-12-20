@@ -31,6 +31,16 @@ def read_view(image, spec):
                 span=(x1-x0, y1-y0), bounds=(x0, y0, x1, y1))
 
 
+def nose_left(model):
+    """Roll a nose-down render clockwise for a wide plan panel, keeping the original file."""
+    w, h = model["size"]
+    x0, y0, x1, y1 = model["bounds"]
+    cx, cy = model["center"]
+    return dict(model, bounds=(h-y1, x0, h-y0, x1), span=model["span"][::-1],
+                center=(h-cy, cx), points={k: (h-y, x) for k, (x, y) in model["points"].items()},
+                clockwise=True)
+
+
 def compare(ref, model):
     """Align bbox centers and one axis only, preserving silhouette aspect and internal offsets."""
     axis = int(ref["span"][1] >= ref["span"][0])
@@ -61,6 +71,7 @@ def page(ref, model, result):
     def layer(v, k, label, color):
         uri = base64.b64encode(v["path"].read_bytes()).decode("ascii")
         w, h = v["size"]
+        transform = f'transform="translate({h} 0) rotate(90)"' if v.get("clockwise") else ""
         x, y, _, _ = v["bounds"]
         sw, sh = v["span"]
         dots = "".join(
@@ -68,8 +79,8 @@ def page(ref, model, result):
             f'stroke-width="{max(sizes)*.001/k}"><title>{escape(name)}</title></circle>'
             for name, (px, py) in v["points"].items() if name in ref["points"])
         return f"""<g id="{label}" transform="scale({k}) translate({-sw/2} {-sh/2})">
-        <svg width="{sw}" height="{sh}" overflow="hidden"><image x="{-x}" y="{-y}" width="{w}"
-        height="{h}" href="data:{v['mime']};base64,{uri}"/></svg>
+        <svg width="{sw}" height="{sh}" overflow="hidden"><g transform="translate({-x} {-y})">
+        <image {transform} width="{w}" height="{h}" href="data:{v['mime']};base64,{uri}"/></g></svg>
         <g class="dots" transform="translate({-x} {-y})">{dots}</g></g>"""
     rows = "".join(f"<tr><th>{escape(p['name'])}</th><td>{p['dx']:+.2f}</td><td>{p['dy']:+.2f}</td></tr>"
                    for p in result["offsets"])
@@ -101,6 +112,8 @@ def main():
     cli.add_argument("render", type=Path)
     cli.add_argument("--target", type=Path, required=True, help="Reference bounds and visible points JSON")
     cli.add_argument("--observed", type=Path, help="Manual render measurements instead of sibling checks.json")
+    cli.add_argument("--nose-left", action="store_true",
+                     help="Rotate a nose-down top or bottom render and its points clockwise in the comparison")
     cli.add_argument("--out", type=Path, required=True, help="New local review folder")
     args = cli.parse_args()
     def load(path):
@@ -110,7 +123,11 @@ def main():
         observed = (load(args.observed) if args.observed else
                     load(args.render.with_name("checks.json"))["views"][args.render.stem])
         model = read_view(args.render, observed)
+        if args.nose_left:
+            model = nose_left(model)
         result = compare(ref, model)
+        if args.nose_left:
+            result["render_rotation_clockwise_degrees"] = 90
         html = page(ref, model, result)
         args.out.mkdir(parents=True, exist_ok=False)
         (args.out / "overlay.html").write_text(html, encoding="utf-8")

@@ -15,7 +15,7 @@ $python = Join-Path $HOME '.codex/venvs/low-poly-creature-3d/Scripts/python.exe'
 The builder starts Blender in a new background process. Pass `--blender "/path/to/blender"` if needed. Where the job restricts temporary files, set TEMP, TMP and TMPDIR to a subfolder there first.
 
 - `--clay` writes a transparent, non-emissive 768 px Preview.png and checks.json. It skips textures, Blend and animation. Use it without `--glb`, `--draft` or `--motion`.
-- `--views` adds Front, Side (+X), Opposite (−X), Back and Top. All modes write projected bounds and optional landmarks per view. See [matching a reference](matching.md) for the camera settings and how to read the offsets.
+- `--views` adds Front, Side (+X), Opposite (−X), Back, Top and Bottom to the portrait. Both plan views have the nose down. Bottom hides the stage to expose the underside. All modes write projected bounds and optional landmarks per view. See [matching a reference](matching.md) for the camera settings and how to read the offsets.
 - `--draft` writes a 768 px bake with 8+4 rays and a 640 px preview. The full build uses a 2048 px bake with 36+12 samples and a 1200 px portrait.
 
 ## Fast Mode

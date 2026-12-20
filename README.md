@@ -8,6 +8,16 @@ Turn a creature brief into reference sheets, a low-poly Blender model and a rig 
 
 *Dragon reference art generated from the [example brief](#copy-paste-prompts-for-an-ethereal-dragon).* Ask for **clean facets, no studs** for the left finish. For the right, ask for **square studs baked into the skin**. The baker paints the relief into the texture without adding geometry. Both finishes support baked contact shadows. See the [rendered Blender example](#build-the-example) below.
 
+## What Claude gets
+
+![Emberback production sheet with a volcanic hero, six views, relative scale, mesh study, exploded parts, materials, poses, effects and four action frames](references/production-example.png)
+
+The [full-size turnaround](references/orthographic-example.png) shows front, left, back, right, top and underside. Claude can measure proportions on the plain background. The [16:9 production sheet](references/production-example.png) shows how parts meet, which materials go where and how the creature reads in motion. The theme follows your creature.
+
+Both sheets are concept art. The [worked handoff](references/production.md#worked-example-for-claude) shows how to resolve a conflict. Emberback has **three** crystal spikes along its back. Only two are apparent head-on, so the profile and top views govern the count. The bite illustration alone cannot establish teeth or add a clip to your brief.
+
+In either mode, you get `turnaround.png`, `production.png` and `handoff.md` by default, plus `fit.json` for measurable views. The notes identify the source for each important feature and flag uncertain details. Already have an approved image or want a single sheet? Use just that.
+
 ## Make sheets in Astra 6.3 and build in Claude Code
 
 [Install the two skills](#install) and open the same project folder in both tools. You can also use a [repository checkout](#use-a-repository-checkout).
@@ -27,7 +37,7 @@ Review the turnaround and production sheet together. Ask for corrections here be
 ```text
 /low-poly-creature-3d Build from "work/dragon/sheets/". Match the wings,
 face and tail. Bake the square studs and contact shadows. Save the packed
-.blend, render front, side, back and three-quarter views, and compare them
+.blend, render all six orthographic views and a portrait, and compare them
 with the reference.
 ```
 
@@ -39,7 +49,7 @@ Attach your image or provide its path. Try this prompt in a new session.
 
 > /low-poly-creature-3d Recreate the attached figure in Blender. Keep my original as the guide for visible shapes and colors. Compare a clay render from the same angle, fix the biggest mismatches and show the final render. Tell me which details you inferred.
 
-The [matching guide](references/matching.md) covers lens settings, the six views from `--clay --views`, and the [comparison tool](scripts/compare.py). Its local overlay slider keeps the proportions intact and lists landmark offsets. Store reports in your project work folder. The HTML embeds both images.
+The [matching guide](references/matching.md) covers lens settings, the six orthographic views and portrait from `--clay --views`, and the [comparison tool](scripts/compare.py). Its local overlay slider keeps the proportions intact and lists landmark offsets. Store reports in your project work folder. The HTML embeds both images.
 
 Use [custom colors](references/build.md#match-the-palette) for markings, reflected light and glowing materials. If your v1.1 recipe used `EMISSION` to override one color, include all materials you want to glow in that dictionary. Recipes without an explicit `EMISSION` retain the default Guardian lighting.
 
@@ -112,7 +122,7 @@ $low-poly-creature-3d Create an ethereal yellow and white dragon with a
 long, slender body, sharp overlapping scales, glowing yellow eyes, sharp
 claws and pointed fangs.
 
-Make a front, side, back and top turnaround plus a production sheet.
+Make a six-view turnaround and a matching 16:9 production sheet.
 Recreate the dragon 1:1 in Blender. Match the silhouette, proportions,
 wing shape, scale patterns and colors in every view. Bake soft contact
 shadows and subtle square studs into the skin textures. Keep the eyes,
@@ -140,10 +150,10 @@ Give it a long, slender body, sharp overlapping scales, glowing yellow
 eyes, sharp claws and pointed fangs. Show subtle square studs following
 the scales and soft contact shadows between them.
 
-Show the whole dragon from the front, side, back and top in the same
-neutral pose. Keep both wingtips and the tail in frame. On the production
-sheet, show a three-quarter view and close-ups of the head, open jaws,
-wing joints, claws and stud pattern. Save both sheets and handoff.md in
+Show the whole dragon from the front, both sides, back, top and bottom
+in the same neutral pose. Keep both wingtips and the tail in frame. On the
+production sheet, show exploded wing joints, open jaws, claws, the stud
+pattern and hover, flight and bite poses. Save both sheets and handoff.md in
 work/ethereal-dragon/sheets/. Stop after the sheets.
 ```
 
@@ -168,7 +178,7 @@ wingbeats smoothly. For Bite, pull back, snap the jaws shut and recover.
 Leave fire breathing for a later update.
 
 Save the rigged .blend with packed textures and all three actions. Render
-the four matching views, a three-quarter hero shot and an action preview
+the six matching views, a three-quarter hero shot and an action preview
 for each clip. Show the comparisons and flag any remaining differences.
 ```
 
@@ -176,7 +186,7 @@ For clean facets, specify “no studs” in both steps and omit the stud instruc
 
 For a design review before modeling, ask for the sheets alone.
 
-> $low-poly-creature-3d Make a production sheet and a matching front, side and top turnaround for a deep-sea turtle with an ivory shell and glowing amber eyes. Stop after the sheets.
+> $low-poly-creature-3d Make a production sheet and a matching six-view turnaround for a deep-sea turtle with an ivory shell and glowing amber eyes. Stop after the sheets.
 
 ## Install
 
@@ -274,7 +284,7 @@ If Blender is outside the usual install location, add `--blender` followed by it
 | --- | --- |
 | `Breakwater.blend` | Packed textures, rig, and Idle, Walk, Kick and Steam actions |
 | `Breakwater.glb` | Rest-pose mesh and skeleton for import checks |
-| `Preview.png`, `Front.png`, `Side.png`, `Opposite.png`, `Back.png`, `Top.png` | Silhouette, proportions, seams and shading |
+| `Preview.png`, `Front.png`, `Side.png`, `Opposite.png`, `Back.png`, `Top.png`, `Bottom.png` | Silhouette, proportions, seams and shading |
 | `textures/` | Color, roughness, metalness, emission and a separate shadow pass |
 | `checks.json` | Mesh diagnostics, bone counts, actions and GLB reimport result |
 
@@ -285,7 +295,7 @@ The draft example was tested with Python 3.11.9 and Blender 5.3.1. It produced 1
 ## Inside the skill
 
 - [Skill instructions](SKILL.md) cover the workflow and visual checks.
-- [Reference sheet guide](references/direction.md) covers layout, lighting, materials and feature placement.
+- [Production guide](references/production.md) provides both sheet prompts, panel checks and a worked handoff. [Art direction](references/direction.md) covers lighting, materials and feature placement.
 - [Blender guide](references/build.md) explains custom recipes, skeletons, relief and export checks.
 - [Guardian geometry](assets/guardian.py) and [motion](assets/biped_motion.py) provide the working example.
 - [Shape helpers](scripts/shapes.py), [texture baker](scripts/bake.py) and [scene builder](scripts/scene.py) provide the reusable tools.

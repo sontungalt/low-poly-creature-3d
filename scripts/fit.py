@@ -17,6 +17,10 @@ VIEWS = {
     "opposite": ((0, -1, 0), (0, 0, -1), (1, 0, 0)),
     "back": ((-1, 0, 0), (0, 0, -1), (0, -1, 0)),
     "top": ((1, 0, 0), (0, -1, 0), (0, 0, -1)),
+    "bottom": ((-1, 0, 0), (0, -1, 0), (0, 0, 1)),
+    # Wide panels for long animals. Rotate both nose-down views clockwise.
+    "top_left": ((0, 1, 0), (1, 0, 0), (0, 0, -1)),
+    "bottom_left": ((0, 1, 0), (-1, 0, 0), (0, 0, 1)),
 }
 
 
