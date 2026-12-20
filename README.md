@@ -1,6 +1,6 @@
 # Low-Poly Creature 3D
 
-**[Download the skill (ZIP)](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · [Installation](#install) · [Example build](#build-the-example) · [MIT License](LICENSE)
+**[Download the skill (ZIP)](https://github.com/sontungalt/low-poly-creature-3d/releases/latest/download/low-poly-creature-3d.zip)** · [Installation](#install) · [Dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon) · [Example build](#build-the-example) · [MIT License](LICENSE)
 
 A Codex skill for turning a creature brief into reference sheets, a faceted Blender model, and a rig that fits the animal. It includes working Python tools for modeling, baking shadows, rendering turnarounds, and checking the result.
 
@@ -25,13 +25,78 @@ Expect a clean modeling turnaround, a matching production sheet and `handoff.md`
 
 Claude reads the files directly. If you use different machines, transfer the sheets folder with both images and the notes. An existing single image also works. The handoff needs no API keys, automatic chat transfer or image generation in Claude. Keep generated art in `work/` to exclude it from version control.
 
-## Try it in Codex
+## Copy-paste prompts for an ethereal dragon
 
-After installation, start a new Codex session and try a prompt like this one.
+Use the first prompt for a complete build in Codex. To review the design before modeling, skip to [the two-step workflow](#review-the-sheets-first).
 
-> $low-poly-creature-3d Design a white and gold ethereal dragon with studs, a long slim body, sharp overlapping scales, glowing yellow eyes, hooked claws and fangs. Make a turnaround and production sheet first. Build it in Blender with baked shadows. Animate a hovering idle, forward flight with the neck extended, and a bite.
+### Build the dragon in one pass
 
-For a model with clean facets, leave out “with studs.” A request for a creature “30 studs long” sets its size and keeps the surface clean. The [studded animal guide](references/studded-animals.md) shows how to follow the curves of fur, wings, shells, and scales with small square details.
+```text
+$low-poly-creature-3d Create an ethereal yellow and white dragon with a
+long, slender body, sharp overlapping scales, glowing yellow eyes, sharp
+claws and pointed fangs.
+
+Make a front, side, back and top turnaround plus a production sheet.
+Recreate the dragon 1:1 in Blender. Match the silhouette, proportions,
+wing shape, scale patterns and colors in every view. Bake soft contact
+shadows and subtle square studs into the skin textures. Keep the eyes,
+fangs and claws clear.
+
+Rig the dragon and create three separate Blender actions.
+- In Hover Idle, loop slow wingbeats with a gentle rise and fall.
+- In Forward Flight, loop stronger wingbeats. Extend the neck and trail
+  the tail so the dragon looks longer without stretching the mesh.
+- In Bite, draw the head back, open the jaws, snap forward and recover.
+
+Leave fire breathing for a later update. Save the rigged .blend with all
+three actions and packed textures. Render the model from the same angles
+as the turnaround, compare the views side by side and correct any drift.
+Include a three-quarter hero render and a preview of each action.
+```
+
+### Review the sheets first
+
+**1. Generate the references in Astra 6.3.**
+
+```text
+$low-poly-creature-3d-sheets Design an ethereal yellow and white dragon.
+Give it a long, slender body, sharp overlapping scales, glowing yellow
+eyes, sharp claws and pointed fangs. Show subtle square studs following
+the scales and soft contact shadows between them.
+
+Show the whole dragon from the front, side, back and top in the same
+neutral pose. Keep both wingtips and the tail in frame. On the production
+sheet, show a three-quarter view and close-ups of the head, open jaws,
+wing joints, claws and stud pattern. Save both sheets and handoff.md in
+work/ethereal-dragon/sheets/. Stop after the sheets.
+```
+
+**2. Build from the approved sheets in Claude Code.** Run this from the same project folder once you are happy with the design.
+
+```text
+/low-poly-creature-3d Open both images and handoff.md in
+"work/ethereal-dragon/sheets/". Recreate the approved yellow and white
+dragon 1:1 in Blender. Keep the original design. Use the side view for
+body length and the front and top views for width and wingspan.
+
+Overlay the rest-pose renders on the matching reference views at the same
+scale. Correct the silhouette, joint positions, face and wing contours
+before detailing. Match the scale rows, colors and glowing yellow eyes.
+Bake soft contact shadows and same-color square studs into the skin
+textures. Keep studs off the eyes, fangs and claws.
+
+Rig the dragon for three separate actions. Loop gentle wingbeats in
+Hover Idle. For Forward Flight, extend the neck and trail the tail to
+lengthen the silhouette while keeping bone lengths fixed. Loop the
+wingbeats smoothly. For Bite, pull back, snap the jaws shut and recover.
+Leave fire breathing for a later update.
+
+Save the rigged .blend with packed textures and all three actions. Render
+the four matching views, a three-quarter hero shot and an action preview
+for each clip. Show the comparisons and flag any remaining differences.
+```
+
+For a model with clean facets, omit the stud instructions. A request for a creature “30 studs long” sets its size and keeps the surface clean. The [studded animal guide](references/studded-animals.md) shows how to follow the curves of fur, wings, shells, and scales with small square details.
 
 For a design review before modeling, ask for the sheets alone.
 
