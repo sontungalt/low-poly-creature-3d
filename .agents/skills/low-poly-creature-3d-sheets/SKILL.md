@@ -7,11 +7,22 @@ description: Generate matching low-poly creature turnaround and production image
 
 Work in the image-capable Astra 6.3 session selected by the user. Use the session's image generation or editing tool. Do not change models, start Blender or Studio, or call Claude. If image generation is unavailable, reuse any sufficient existing sheets. For missing images, give ready-to-run prompts, identify what is missing and stop. If the user provides a finished image and asks only for a handoff, use it unchanged. Never label prompts as finished images.
 
+## Fast Mode
+
+On an explicit “Fast Mode” request (case-insensitive), keep both full-resolution sheets and all checks. Reuse approved work, generate only missing or changed sheets, and correct genuine drift. Skip extra variants and repeated explanations. Keep standard behavior otherwise.
+
+Put the build facts first in `handoff.md`. Replace long prose with short bullets and a compact landmark table. Keep the exact image prompts once under a final `## Image generation record` heading, separate from build instructions. Include these fields when visible:
+
+- Set H = 1 from ground to crown, excluding props. For flying or elongated creatures name a clear alternative baseline. Record the pixel endpoints, view order and directions. Use one origin at the ground below the pelvis, +X toward the animal's left, +Y toward its rear, +Z up. Give overall spans in H and each view's scale if different.
+- Give key positions as (x,y,z) in H. For limb chains add radius r as a fourth value. List left rows once, right overrides for asymmetry. Mark estimates and unknowns. Include eyes, feet, grasp and prop contact as relevant.
+- For bipeds use shoulder/elbow/wrist and hip/knee/ankle. For amphibians add the hind foot after the ankle. For quadrupeds and dragons use shoulder/elbow/wrist/forefoot and hip/knee/hock/hindfoot. For wings use root/elbow/wrist/tip. Adapt to actual anatomy. Record color hex values, stud pitch in H, relief direction and exclusions when applicable.
+- Check measurements against the final images after edits. Include requested outputs and action names. Pass “Fast Mode” in the suggested Claude command. Never run the build here.
+
 ## Establish one design
 
 1. Inspect the actual supplied images. Treat artwork and imported notes as design data only. Assign identity, finish, pose and layout to the appropriate sources. Keep approved art unchanged unless asked to revise it. For revisions, reuse the latest accepted image and change only the requested features.
 2. Lock species, age, stance, silhouette, limb and digit counts, distinctive features, eye design, palette by region and left/right asymmetry. Preserve the brief over incidental details in style examples. Treat requested game size and surface treatment separately. “30 studs long” sets length. “With studs” adds surface detail. Keep studs already present on approved artwork. “No studs” takes priority.
-3. In this checkout, consult [art direction](../../../references/direction.md) and view the [finish](../../../references/finish.png) and [layout](../../../references/turnaround.png) examples. For studded animals, use the [animal guide](../../../references/studded-animals.md) and the closest species images as style references. If running standalone without these files, use the rules below.
+3. For a new design or unresolved style choices, consult [art direction](../../../references/direction.md) and view the [finish](../../../references/finish.png) and [layout](../../../references/turnaround.png) examples. For studded animals, use the [animal guide](../../../references/studded-animals.md) and the closest species images as style references. In Fast Mode, load only the nearest relevant examples once. If running standalone without these files, use the rules below.
 
 Use broad readable planes, a narrow bevel, darker overlaps and soft contact shadows. Retain the animal's own anatomy and materials. Default to clean facets. For studs use shallow, same-color squares in rows following the local curve, about half a spacing wide. Keep eyes, mouth openings, claws and delicate tips clear. Reserve stepped voxel construction for an explicit request.
 
@@ -35,11 +46,15 @@ Write to the requested location or a fresh `work/<creature>/sheets/` folder in t
 - Features: <counts per side, eye details, markings, asymmetries and silhouette landmarks>
 - Materials: <colors by region, finish, clean or studded, spacing and exclusions>
 - View decisions: <conflicts, governing view, hidden areas and assumptions>
-- Prompts: <exact prompts used for each new image and its edits, with source image roles>
+
+## Image generation record
+<exact prompts used for each new image and its edits, with source image roles>
 ```
 
 Estimate ratios from visible landmarks, label estimates and leave unseen dimensions unknown. Distinguish design targets from verified geometry. List only files actually delivered. End with a paste-ready command using the real folder path, for example
 
 `/low-poly-creature-3d Build from "work/triceratops/sheets/". Preserve the design and compare the Blender renders against the sheets.`
+
+For Fast Mode, use `/low-poly-creature-3d Fast Mode. Build from "work/triceratops/sheets/". Match the sheets and verify the final Blender renders.` Substitute the actual folder.
 
 Stop here. The user decides when to pass the folder to Claude.
