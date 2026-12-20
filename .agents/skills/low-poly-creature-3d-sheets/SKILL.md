@@ -36,7 +36,20 @@ Create two separate images by default. Honor a request for just one sheet or a p
 
 ## Hand off to Claude Code
 
-Write to the requested location or a fresh `work/<creature>/sheets/` folder in the shared project. Preserve prior versions. Save the full-resolution images as `turnaround.png` and `production.png` when available as PNG. Otherwise retain the real extensions. Verify the files open. Include just the requested images and a filled-in `handoff.md` following this outline. If the session cannot write shared files, deliver the images as attachments and the Markdown inline for transfer together.
+Write to the requested location or a fresh `work/<creature>/sheets/` folder in the shared project. Preserve prior versions. Save the full-resolution images as `turnaround.png` and `production.png` when available as PNG. Otherwise retain the real extensions. Verify the files open. Unless the user requests images only, include `handoff.md` and the measurements below. If shared storage is unavailable, attach the images and give the data inline.
+
+For measurable turnarounds in either mode, save `fit.json` beside the final image. Use its original pixel grid with (0,0) at top left, x right, y down. Replace these example coordinates with the actual measurements.
+
+```json
+{"front":{"box":[70,8,640,465],"pins":[["Eye.L",460,91,4],["Pupil.L",460,102,3],["Grip.L",567,233,7],["background",375,458,4]]},
+ "side":{"box":[958,7,1423,465],"pins":[["Eye.L",1039,93,5],["Staff",1125,336,6]]}}
+```
+
+- Use tight `[left,top,right,bottom]` subject bounds including props and excluding labels and shadows. Supported views are front, side (camera +X, nose left), opposite (−X), back and top (nose down). Omit perspective or uncertain views. Do not guess the model scale.
+- Each pin is `[part,x,y,radius]`. Use stable, distinct anatomical .L and .R labels for named recipe parts. Sample visible interiors with a radius smaller than the feature. Prioritize iris above and below the pupil, lip line, fingers over the grip, staff, garment edge, toes and a `background` gap. Adapt to the animal. Check every point against the final image. Omit hidden points.
+- In the notes, name the measured image and record the floor, origin and pixels per H for each view. Where reliable, give 3–6 ascending `[z,minX,maxX,frontY,rearY]` rows in H units for the main mass, excluding appendages. Specify what overlaps what at the face, grip and joints. Flag disagreements and which view controls. Reuse these facts instead of repeating measurements.
+
+Use this outline for the notes.
 
 ```markdown
 # <Creature> — Blender reference
