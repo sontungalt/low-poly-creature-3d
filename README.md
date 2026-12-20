@@ -68,6 +68,29 @@ The builder uses a 768 px draft for corrections. It still runs the full 2048 px 
 
 Fast Mode changes the workflow without switching models or changing account settings. Savings depend on the design and revisions. For [manual builds](references/build.md#fast-mode), `--quiet` keeps detailed logs on disk and prints a short summary. Only use `--draft` for previews.
 
+### Fit the model to the reference before baking
+
+Both modes check visible features on the actual mesh before spending time on UVs and textures. For orthographic sheets, the sheets skill saves `fit.json` with the subject bounds and visible landmarks. Claude can also measure older sheets once and keep the data beside the working recipe. Use this prompt to revise a previous build at your current Claude Code effort setting.
+
+```text
+/low-poly-creature-3d Fast Mode. Revise work/toad/design.py using
+work/toad/sheets/. Keep the originals. Check the front, side and back
+before baking. Match the eye opening, mouth, belly curve and cape folds.
+Keep the fingers visible around the staff. Fix the biggest differences
+together, then check the draft. Bake the skin studs and contact shadows
+at full quality. Compare the final renders and report any remaining drift.
+```
+
+To run just the [geometry check](scripts/fit.py) with the builder's Python environment and a trusted recipe, use a fresh output folder.
+
+```sh
+python -B scripts/fit.py work/toad/design.py work/toad/sheets/fit.json --out work/toad/fit-01
+```
+
+The tool projects the mesh from each measured direction and reports the part visible at a missed point. If a collar covers a hand, for example, the report names the collar. A pin needs its target to cover at least a third of the sampled circle. Edge offsets are in image pixels, positive right or down. An offset over 3% of the longest reference span flags the outline. See the [measurement format](SKILL.md#fit-the-geometry-before-baking).
+
+These measurements help locate problems. Review the previews and the final Blender renders for expression, pose, texture and lighting. A point count alone cannot establish a 1:1 match.
+
 ## Copy-paste prompts for an ethereal dragon
 
 To match the design above, attach the [dragon comparison](references/dragon-comparison.png) and specify the left or right finish. Use the first prompt for a complete build in Codex. To review the design before modeling, skip to [the two-step workflow](#review-the-sheets-first).

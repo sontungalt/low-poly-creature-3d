@@ -43,6 +43,7 @@ def packages():
         "references/studded-animals.md", "assets/guardian.py", "assets/biped_motion.py",
         "scripts/bake.py", "scripts/build.py", "scripts/creature.py", "scripts/scene.py",
         "scripts/shapes.py", "scripts/requirements.txt", "scripts/test_fast.py",
+        "scripts/fit.py", "scripts/test_fit.py",
     )
     yield BUILDER, {
         **shared,

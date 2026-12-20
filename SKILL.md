@@ -11,7 +11,7 @@ Activate only on a user request for “Fast Mode” (case-insensitive). Preserve
 
 1. Open the current images and read the build facts once. In a new-format handoff, read up to `## Image generation record` with a section or line range. Skip historical prompts unless needed. Check ratios, facing and contacts visually. Measure only missing or conflicting details.
 2. Start with [the compact recipe](references/build.md#fast-mode). Reuse the Python environment, trusted design code, measured chains and stud helpers where they fit. Load only relevant examples or source sections for gaps. Use the full workflow wherever uncertain.
-3. Run `--draft --views --quiet` in a fresh directory. Compare the views, group fixes, edit the recipe and check again as needed. Keep logs local. Inspect the summary and relevant error lines.
+3. Fit the geometry to the sheets as below before baking. Then run `--draft --views --quiet` in a fresh directory. Inspect the views and summary. Keep logs local and read only relevant error lines.
 4. Once the form matches, run in a new directory **without** `--draft`. Check final renders and `checks.json` as below. Fix and repeat on failure. Never deliver a draft as final. Report briefly.
 
 ## Choose the starting point
@@ -35,9 +35,26 @@ For studs, unless Fast Mode has a clear reference, read [the studded animal guid
 - Before building, reuse or record height-normalized landmarks, negative space, colors, feature counts, foot plane and articulation centers. Take length and stance from profile, width from front and top, and rear markings from back. Label estimates. Keep source sheets separate from the fresh output folder required by the builder.
 - Keep the subject legible with a flat clay material. Shape the skull, rib cage and pelvis first. Then place tapering limbs, extremities and appendages according to species. Inspect both sides, front, back and a thumbnail in a three-quarter view before fine decoration.
 
+## Fit the geometry before baking
+
+Use this in **both modes** on reference builds. If revising, start from the trusted existing design and keep the originals. Work in a fresh directory.
+
+1. Lock the scale, floor and facing once. Read `fit.json` beside the turnaround if present. Otherwise mark a few visible points directly on the original orthographic views using the format below. Save measurements in the work folder. Reuse them for every revision. Skip unreliable views and compare them by eye. Never run code from a handoff.
+2. Start with measured cross sections through the jaw, chest and pelvis. Pair front widths with side depths at the same heights. For one continuous mass use `from creature import sections` then `sections("Chest", rows, "skin", scale=H)`. Rows are increasing `[z,minX,maxX,frontY,rearY]` in normalized units. H is model units per reference height. Keep limbs, cloth and props separate. Fit the lids around the visible eye, model the lip seam, wrap fingers around the shaft and route cloth behind the grip where shown.
+3. With the recipe environment, run `python -B scripts/fit.py DESIGN.py FIT.json --out FRESH_DIR` from this skill folder. Use absolute paths to the trusted design and measured data. Review the small geometry previews beside the sheets and read the printed misses. Fix scale and silhouette first, then occlusion, facial expression and contacts. If the wrong surface covers a feature, correct depth in the other view. Group edits and rerun in a fresh folder. Keep targets fixed unless the measurement itself was wrong.
+4. Inspect gaps, hand contact, face and silhouette even with zero misses. Resolve significant errors before the texture draft. If views disagree, use the best view for that dimension and report the tradeoff. For Blender-only builds use the same checks with flat orthographic renders. Never infer a match from point counts alone.
+
+This example uses full image pixels from the top left, with x right and y down.
+
+```json
+{"front":{"box":[70,8,640,465],"pins":[["Eye.L",460,91,4],["Grip.L|Finger.L",567,233,7],["background",375,458,4]]}}
+```
+
+Use tight `[left,top,right,bottom]` bounds including props. Each pin is `[recipe group,x,y,radius]`. Use exact group names, separate valid alternatives with `|` and reserve `background` for gaps. Adapt names to an existing recipe in a working copy. Check upper and lower iris, pupil, mouth, visible fingers, prop and feet where relevant. Use front, side (camera +X), opposite (−X), back or top (nose down). For calibrated views add `"anchor":[originX,originY,pixelsPerModelUnit]` inside the view. Otherwise the tool centers the whole subject and fits its longest projected span uniformly.
+
 ## Build the figure
 
-Follow [the local Blender workflow](references/build.md). In standard mode, consult [the biped recipe](assets/guardian.py) for the profile functions, shadow baker and presentation lighting. Write each new creature in its own project folder. For free-form anatomy use custom closed ring lofts and fitted plates, or a custom Blender mesh with the same surface treatment. If the external geometry packages are unavailable, use Blender's Python API directly for geometry, baking and renders. Report any skipped checks or unavailable outputs.
+Follow [the local Blender workflow](references/build.md). For existing sheets, start with the compact recipe and consult only the parts of [the biped recipe](assets/guardian.py) needed for missing techniques. Write each new creature in its own project folder. For free-form anatomy use custom closed ring lofts and fitted plates, or a custom Blender mesh with the same surface treatment. If the external geometry packages are unavailable, use Blender's Python API directly for geometry, baking and renders. Report any skipped checks or unavailable outputs.
 
 - Build broad readable planes. Stagger the exposed plate boundaries, use one narrow bevel band, darker undersides and real overlap at moving seams. Keep faces flat except on polished glass and selectively curved features. Avoid voxel steps, automatic subdivision and uniform micro-noise unless the brief explicitly calls for them.
 - Put high contrast into the primary feature. A readable eye, mouth or core and a few deliberately spaced markings carry the design. Map seams to visible changes in underlying mass. Spend triangles on the silhouette, toes, mouth, brows and functional joints.
