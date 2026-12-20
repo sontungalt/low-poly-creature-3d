@@ -1,11 +1,17 @@
 ---
 name: low-poly-creature-3d
-description: Build faceted creatures, bosses, pets and articulated figures in Blender from a brief, a single reference image, a turnaround or a low-poly-creature-3d-sheets handoff. Match the silhouette, face, proportions and pose. Use for modeling, shadow baking, optional square Roblox studs, rigging, animation and export checks.
+description: Build, check and repair faceted creatures, pets, bosses and articulated figures in Blender from a brief, image, turnaround or low-poly-creature-3d-sheets handoff. Use for modeling, reference fidelity, baking, square Roblox studs, rigging, animation, export checks and independent 8.5/10 quality review.
 ---
 
 # Low-Poly Creature 3D
 
 Open the actual subject images first. In Claude Code use Read for each image and the rendered PNGs. Resolve scripts and guides from the folder containing this SKILL.md. Work in a separate project folder. Keep the example Guardian’s anatomy, camera and palette out of unrelated designs.
+
+## Required finish criteria
+
+For every model build or revision, read [the quality and repair workflow](references/quality.md) before geometry. Lock a plan with all governing views, per-side counts, defining details and delivery requirements. Set `REVIEW_FOCUS` for the head and use `--views`. Run [quality.py](scripts/quality.py) on each candidate. Successful rendering or export leaves the model **UNREVIEWED**.
+
+**Keep fixing and retesting until every required check passes and the independent weighted score reaches 8.5/10.** Require silhouette IoU ≥ 0.90 for each measurable reference view, correct counts, seated parts, clean geometry, checked face, mouth, eyes, underside, neutral colors, studs and requested outputs. Review all angles after each fix. Obtain three blind reviews of the current candidate and use the median per criterion. Never claim a match from landmark offsets alone. Never self-certify. If a real blocker prevents passing, report **DRAFT** and the unresolved evidence. Keep the best pass and all original files. Respect requests to stop at sheets, critique or preview.
 
 ## Fast Mode
 
@@ -14,7 +20,7 @@ Activate only on a user request for “Fast Mode” (case-insensitive). Preserve
 1. Open the current images and read the build facts once. In a new-format handoff, read up to `## Image generation record` with a section or line range. Skip historical prompts unless needed. Check ratios, facing and contacts visually. Measure only missing or conflicting details.
 2. Start with [the compact recipe](references/build.md#fast-mode). Reuse the Python environment, trusted design code, measured chains and stud helpers where they fit. Load only relevant examples or source sections for gaps. Use the full workflow wherever uncertain.
 3. Fit the geometry to the sheets as below before baking. Then run `--draft --views --quiet` in a fresh directory. Inspect the views and summary. Keep logs local and read only relevant error lines.
-4. Once the form matches, run in a new directory **without** `--draft`. Check final renders and `checks.json` as below. Fix and repeat on failure. Never deliver a draft as final. Report briefly.
+4. Once the form matches, run in a new directory **without** `--draft`. Apply every finish criterion, including fresh independent scoring and the repair loop. Fast Mode never skips quality checks.
 
 ## Choose the starting point
 
@@ -66,5 +72,7 @@ Follow [the local Blender workflow](references/build.md). For existing sheets, s
 - If articulated, define a skeleton for the actual animal. Nest solid joints inside neighboring plates. Bind each rigid shell 100% to its driver. Blend weights only on intentionally flexible tissue. For locomotion, solve contacts against planned travel and make the pelvis carry weight shifts. Retarget the sample actions only to a compatible biped. See [the steam example](references/steam.png) for an optional effect.
 
 ## Verify the result
+
+Follow [the review checklist](references/quality.md#required-evidence) and run the final decision with the completed review. Require a current PASS before final delivery. A zero exit from build.py alone is insufficient. Give per-view overlap, fixes, remaining uncertainty and the independent score.
 
 Repeat the comparison on the finished render against the controlling image at the same orientation and scale. Label inferred details, conceptual views and real renders clearly. Check silhouette, face, markings and stud placement against the handoff. For baked studs verify nonzero `stud_bevel_pixels` and clean exclusions in the texture. Report remaining deviations. Fix the largest differences in silhouette, proportions and feature placement before texture polish. Look for floating pieces, double eyes, holes at full gape, seams, foot sliding and clipped extremities. Sample loops and extreme poses and reopen exports. Report measured triangles, bones, material count, textures and what was tested. Distinguish the rest-pose GLB option from animated delivery. Only perform Studio work when requested.

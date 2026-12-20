@@ -1,6 +1,7 @@
 """The original biped. For new species copy the construction patterns and redraw the skeleton."""
 
 import math
+REVIEW_FOCUS = (0, 0, 9, 3.6)
 from math import pi, cos, sin
 import numpy as np
 from shapes import (

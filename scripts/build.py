@@ -78,7 +78,11 @@ def main():
         for key, pt in landmarks.items()
     ):
         parser.error("LANDMARKS maps each feature name to a finite world-space (x, y, z).")
+    focus = recipe.get("REVIEW_FOCUS")
+    if focus is not None and (np.shape(focus) != (4,) or not np.isfinite(focus).all() or focus[3] <= 0):
+        parser.error("REVIEW_FOCUS needs world x, y, z and positive close-up width")
     opts = dict(
+        review_focus=focus,
         name=name,
         clay=a.clay,
         lens=lens,
@@ -100,11 +104,12 @@ def main():
         draft=a.draft,
         clay=a.clay,
     )
+    report["quality_status"] = "UNREVIEWED"
     out.mkdir(exist_ok=True, parents=True)
     if not a.quiet:
         print(json.dumps(report)[:850], flush=True)
         render(blender, out, recipe, opts, report)
-        print(f"Completed {name} in {out}", flush=True)
+        print(f"Rendered {name} in {out}. UNREVIEWED until quality.py passes.", flush=True)
         return
 
     log = out / "build.log"
@@ -114,7 +119,7 @@ def main():
     result = json.loads((out / "checks.json").read_text(encoding="utf-8"))
     info = result.get("bake", {})
     summary = dict(
-        name=name, draft=a.draft, clay=a.clay, triangles=result["triangles"], atlas=info.get("size"),
+        name=name, quality_status="UNREVIEWED", draft=a.draft, clay=a.clay, triangles=result["triangles"], atlas=info.get("size"),
         stud_pixels=info.get("stud_bevel_pixels", 0), uv_overdraw=info.get("overdraw_pixels"),
         bad_edges=result["bad_edges"], degenerate=result["degenerate_faces"],
         intersections=len(result["self_intersections"]), islands=len(result["contact_islands"]),

@@ -1,5 +1,7 @@
 # Blender recipe workflow
 
+Read [quality and repair](quality.md) first. Prepare the reference plan and set `REVIEW_FOCUS = (x, y, z, width)` in the recipe for two head close-ups. `--views` on a color pass adds Neutral.png, Face.png and FaceFront.png when focus is set. The builder writes projections.npz from the actual render cameras for outline measurements. Use a fresh candidate directory. Even a directory named final contains unreviewed files until the separate quality decision passes.
+
 Run from the folder containing SKILL.md. In Claude Code this is usually `~/.claude/skills/low-poly-creature-3d`. In Codex look under `~/.agents/skills/low-poly-creature-3d` or `~/.codex/skills/low-poly-creature-3d`. Choose an existing Python 3.11 environment with [the dependencies](../scripts/requirements.txt) or set one up in a separate virtual environment. Both installations can share the same interpreter. The clay pass only needs NumPy plus any imports in the design. The comparison tool needs Pillow. Blender runs its own Python.
 
 Set `$project` to the current project directory. Save the design there and use fresh output folders. Only execute trusted recipes and motion files. These PowerShell examples use the existing interpreter on the original PC. On other machines substitute the chosen interpreter (on macOS or Linux, usually `<venv>/bin/python`).

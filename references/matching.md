@@ -1,5 +1,7 @@
 # Matching a reference in Blender
 
+Run the [full silhouette and independent review](quality.md) alongside the point checks. Use all measurable views. A small alignment error on selected landmarks can coexist with a wrong outline, clipped teeth or a different expression.
+
 For measured orthographic views, use [fit.py](../scripts/fit.py) with the handoff’s `fit.json` to check which parts are visible. For a perspective image or a final Blender comparison, use [compare.py](../scripts/compare.py) with a separate per-view target as described below. A visibility pin names a mesh group. A comparison point names a location on the visible surface. Keep the two formats separate.
 
 ## Decide what the images actually establish

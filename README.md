@@ -8,6 +8,22 @@ Turn a creature brief into reference sheets, a low-poly Blender model and a rig 
 
 *Dragon reference art generated from the [example brief](#copy-paste-prompts-for-an-ethereal-dragon).* Ask for **clean facets, no studs** for the left finish. For the right, ask for **square studs baked into the skin**. The baker paints the relief into the texture without adding geometry. Both finishes support baked contact shadows. See the [rendered Blender example](#build-the-example) below.
 
+## When is a model finished?
+
+**Every model starts unreviewed.** The builder requires a full [review and repair loop](references/quality.md) in both standard and Fast Mode. Claude fixes failures, renders a new candidate and checks it again. A build is ready only when all of these hold.
+
+- **At least 90% silhouette overlap per measured view.** The checker projects the actual triangles. Orange shows missing shape, blue shows excess. A few accurate landmarks cannot substitute for the full outline.
+- **Correct features and clean geometry.** Inspect both sides, the underside, neutral colors, mouth, eyes, face close-ups and small silhouettes. Check exact counts, contacts, folded surfaces, maps and requested files.
+- **At least 8.5/10 from independent review.** Three blind reviewers score the same evidence. The checker uses the median for each criterion. A missing reviewer, stale evidence or failed check keeps the candidate in DRAFT.
+
+The scripts calculate overlap and enforce the recorded checks. Visual judgments and reviewer identities require genuine independent review. If references conflict or a tool or reviewer is unavailable, Claude reports the blocker and preserves the best draft.
+
+```text
+/low-poly-creature-3d Review and improve my existing model against the
+full sheets folder. Preserve the original. Fix the model and recheck all
+views until it passes the technical checks and independent 8.5/10 review.
+```
+
 ## What Claude gets
 
 ![Emberback production sheet with a volcanic hero, six views, relative scale, mesh study, exploded parts, materials, poses, effects and four action frames](references/production-example.png)
@@ -287,6 +303,10 @@ If Blender is outside the usual install location, add `--blender` followed by it
 | `Preview.png`, `Front.png`, `Side.png`, `Opposite.png`, `Back.png`, `Top.png`, `Bottom.png` | Silhouette, proportions, seams and shading |
 | `textures/` | Color, roughness, metalness, emission and a separate shadow pass |
 | `checks.json` | Mesh diagnostics, bone counts, actions and GLB reimport result |
+| `projections.npz` | Evaluated triangles projected through the actual cameras for silhouette checks |
+| `Neutral.png`, `FaceFront.png`, `Face.png` | Neutral color and close-ups with `REVIEW_FOCUS` on a color build with `--views` |
+
+Run the [quality checker](scripts/quality.py) separately using the [plan and review instructions](references/quality.md). It writes an overlap panel per target, small silhouettes, a blank review template and `quality.json`. Keep the plan, source art and completed review records in your work folder.
 
 The sample motion file fits the Guardian skeleton. For another species, Codex uses the sheet to design its anatomy, joint placement and actions. Animated game exports and Studio imports are separate steps you can request.
 

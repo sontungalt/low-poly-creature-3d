@@ -5,6 +5,8 @@ description: Build a faceted Blender creature from supplied reference images, a 
 
 # Build from creature sheets
 
+For builds and revisions follow the [mandatory quality loop](../../../references/quality.md), including Fast Mode. Fix failures and rerun until each measured view reaches 90% silhouette overlap, the face, counts, geometry and delivery checks pass and three independent blind reviews yield a weighted score of at least 8.5/10. Label blocked or unreviewed work DRAFT.
+
 Read the feature decisions in the handoff before fitting. Use the full neutral views for geometry, the intact design for assembly and the production board for details. Follow the [panel guide](../../../references/matching.md#read-a-production-sheet) for conflicts, including when only a single board is supplied.
 
 Read the [main skill](../../../SKILL.md) in the repository root and follow its build and verification steps. Resolve the main skill's references, assets and scripts from that root. Resolve user-supplied paths from the user's working directory.

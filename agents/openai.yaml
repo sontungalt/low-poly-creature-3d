@@ -1,4 +1,4 @@
 interface:
   display_name: "Low-Poly Creature 3D"
   short_description: "Model faceted Blender creatures from reference images"
-  default_prompt: "Use $low-poly-creature-3d to recreate my reference in Blender. Compare a clay render to my image and correct the proportions before baking shadows."
+  default_prompt: "Use $low-poly-creature-3d to recreate my reference in Blender. Check every view, the face and geometry, then fix and recheck until all checks pass and independent review reaches 8.5/10."

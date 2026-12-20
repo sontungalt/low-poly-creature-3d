@@ -2,6 +2,7 @@
 
 import sys, json, runpy, bpy, bmesh, numpy as np
 from pathlib import Path
+from collections import Counter
 from math import pi, radians, sin, cos
 from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
@@ -66,6 +67,7 @@ if not clay:
     me.uv_layers.new(name="Unique UVs").data.foreach_set("uv", np.ascontiguousarray(uv.flatten(), "f"))
 me.polygons.foreach_set("use_smooth", np.array(g["issmooth"], dtype=bool))
 regions = list(dict.fromkeys(g["groups"]))
+report["part_counts"] = dict(Counter(part[0] for part in g["components"]))
 ob["Parts"] = "  ".join(str(i) + " " + n for i, n in enumerate(regions))
 me.attributes.new("Panel ID", "INT", "FACE").data.foreach_set(
     "value", np.array([regions.index(k) for k in g["groups"]], dtype="i")
@@ -75,6 +77,17 @@ b.from_mesh(me)
 
 report["bad_edges"] = sum(not e.is_manifold or not e.is_contiguous for e in b.edges)
 report["degenerate_faces"] = sum(f.calc_area() < 1e-9 for f in b.faces)
+report["loose_vertices"] = sum(not v.link_faces for v in b.verts)
+report["inward_shells"] = []
+for idx, (label, start, count, first, total) in enumerate(g["components"]):
+    v = np.asarray(g["verts"][start:start+count])
+    faces = np.asarray(g["faces"][first:first+total]) - start
+    a, c, d = (v[faces] - v.mean(axis=0)).transpose(1, 0, 2)
+    if np.einsum("ij,ij->", a, np.cross(c, d)) <= 0:
+        report["inward_shells"].append([idx, label])
+if not clay:
+    report["uv_in_bounds"] = bool(np.isfinite(uv).all() and uv.min() >= 0 and uv.max() <= 1)
+    report["uv_layers"] = len(me.uv_layers)
 b.free()
 if report["bad_edges"] or report["degenerate_faces"]:
     raise ValueError(
@@ -351,7 +364,10 @@ def camera(label, yaw, pitch, ortho=False):
     return obj
 
 
-def measurements(cam, res):
+projections = {"faces": np.asarray(g["faces"], dtype=np.int32)}
+
+
+def measurements(cam, res, stem):
     # Pixel edges start at (0, 0) in the top left. Project the evaluated
     # geometry and supplied world points through the actual render camera.
     bpy.context.view_layer.update()
@@ -363,6 +379,7 @@ def measurements(cam, res):
             raise ValueError("Point behind camera. Check LANDMARKS and camera settings.")
         return (clip[:, :2] / clip[:, 3:] * [1, -1] + 1) * (res / 2)
     xy = project(pts)
+    projections[stem] = xy.astype(np.float32)
     labels = opts["landmarks"]
     marks = dict(zip(labels, project(list(labels.values())).round(3).tolist())) if labels else {}
     return dict(size=[res, res], bounds=np.r_[xy.min(0), xy.max(0)].round(3).tolist(),
@@ -374,7 +391,7 @@ def shoot(camera, yaw, stem, res):
     sc.camera = camera
     sc.render.resolution_x = sc.render.resolution_y = res
     sc.cycles.samples = 4 if clay else 5 if draft else (28 if stem == "Preview" else 12)
-    report.setdefault("views", {})[stem] = measurements(camera, res)
+    report.setdefault("views", {})[stem] = measurements(camera, res, stem)
     sc.render.filepath = str(out / (stem + ".png"))
     # The floor would conceal the underside. Preserve the clay/portrait setup.
     previous = fl.hide_render
@@ -392,6 +409,50 @@ if opts["views"]:
         shoot(camera(title, yaw, pitch, True), yaw, title, 512 if clay else 448 if draft else 840)
 hero = camera("Portrait", opts["yaw"], opts["pitch"], opts["lens"] == 0)
 shoot(hero, opts["yaw"], "Preview", 768 if clay else 640 if draft else 1200)
+np.savez_compressed(out / "projections.npz", **projections)
+
+
+def review_renders():
+    # Temporary neutral lighting and close-ups. Do not change the saved studio.
+    previous = (sc.camera, sc.render.filepath, sc.render.resolution_x, sc.cycles.samples, fl.hide_render)
+    lamps = [(lamp.data, lamp.data.color.copy()) for lamp in studio.objects if lamp.type == "LIGHT"]
+    world_color = bg.inputs[0].default_value[:]
+    tmp = None
+    try:
+        fl.hide_render = True
+        for light_data, _ in lamps:
+            light_data.color = (1, 1, 1)
+        bg.inputs[0].default_value = (0.55, 0.55, 0.55, 1)
+        sc.render.resolution_x = sc.render.resolution_y = 640 if draft else 960
+        sc.cycles.samples = 5 if draft else 12
+        def capture(stem):
+            sc.render.filepath = str(out / (stem + ".png"))
+            bpy.ops.render.render(write_still=True)
+        capture("Neutral")
+        if opts["review_focus"]:
+            x, y, z, width = opts["review_focus"]
+            tmp = camera("Review", 0, 0, True)
+            sc.camera = tmp
+            tmp.data.ortho_scale = width
+            for label, angle in [("FaceFront", 0), ("Face", 43)]:
+                axis = Vector((sin(radians(angle)), -cos(radians(angle)), 0.08)).normalized()
+                tmp.location = Vector((x, y, z)) + axis * (3 * extent)
+                tmp.rotation_euler = (-axis).to_track_quat("-Z", "Y").to_euler()
+                capture(label)
+    finally:
+        sc.camera, sc.render.filepath, res, sc.cycles.samples, fl.hide_render = previous
+        sc.render.resolution_x = sc.render.resolution_y = res
+        for light_data, color in lamps:
+            light_data.color = color
+        bg.inputs[0].default_value = world_color
+        if tmp:
+            data = tmp.data
+            bpy.data.objects.remove(tmp, do_unlink=True)
+            bpy.data.cameras.remove(data)
+
+
+if opts["views"] and not clay:
+    review_renders()
 
 
 def save_and_verify():
@@ -420,6 +481,8 @@ def save_and_verify():
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), relative_remap=True)
     bpy.ops.wm.open_mainfile(filepath=str(blend), load_ui=False)
     body = bpy.data.objects[name]
+    report["material_count"] = len(body.data.materials)
+    report["scale_applied"] = all(abs(s-1) < 1e-5 for s in body.scale)
     textures = [node.image for node in body.data.materials[0].node_tree.nodes if node.type == "TEX_IMAGE"]
     assert len(textures) == 4 and all(img.packed_file for img in textures)
     assert len(body.data.polygons) == len(g["faces"]) and len(body.data.uv_layers) == 1
@@ -448,4 +511,4 @@ def save_and_verify():
 if not clay:
     save_and_verify()
 (out / "checks.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-print("Verified", name, report["contact_islands"], report["actions"], flush=True)
+print("Diagnostics only, quality unreviewed", name, report["contact_islands"], report["actions"], flush=True)

@@ -38,7 +38,7 @@ In both modes, create two separate full-resolution images by default. Honor a re
 
 Write to the requested location or a fresh `work/<creature>/sheets/` folder in the shared project. Preserve prior versions. Save the full-resolution images as `turnaround.png` and `production.png` when available as PNG. Otherwise retain the real extensions. Verify the files open. Unless the user requests images only, include `handoff.md` and the measurements below. If shared storage is unavailable, attach the images and give the data inline.
 
-For measurable turnarounds in either mode, save `fit.json` beside the final image. Use its original pixel grid with (0,0) at top left, x right, y down. Replace these example coordinates with the actual measurements.
+For measurable turnarounds in either mode, save `fit.json` beside the final image. Use its original pixel grid with (0,0) at top left, x right, y down. Replace these example coordinates with the actual measurements. Record each panel's clean background color, available alpha or matching mask, the exact feature counts per side, and any incompatible projections. Give Claude the complete folder. These are inputs for its per-view silhouette tests. Never grade a model from reference art alone.
 
 ```json
 {"front":{"box":[70,8,640,465],"pins":[["Eye.L",460,91,4],["Pupil.L",460,102,3],["Grip.L",567,233,7],["background",375,458,4]]},
@@ -71,8 +71,8 @@ Use this outline for the notes.
 
 Use the table for defining features and conflicts in both modes. See the [worked example](../../../references/production.md#worked-example-for-claude). Preserve the user's approved art over generated additions. Use intact neutral views for dimensions and exploded views to explain assembly. Label estimates and leave unseen dimensions unknown. Distinguish design targets from verified geometry. List only files actually delivered. End with a paste-ready command using the real folder path, for example
 
-`/low-poly-creature-3d Build from "work/triceratops/sheets/". Preserve the design and compare the Blender renders against the sheets.`
+`/low-poly-creature-3d Build from "work/triceratops/sheets/". Preserve the design. Fix and recheck until every measured view reaches 90% overlap, all technical and visual checks pass and independent review reaches 8.5/10.`
 
-For Fast Mode, use `/low-poly-creature-3d Fast Mode. Build from "work/triceratops/sheets/". Match the sheets and verify the final Blender renders.` Substitute the actual folder.
+For Fast Mode, use `/low-poly-creature-3d Fast Mode. Build from "work/triceratops/sheets/". Run the full review and repair loop through 8.5/10.` Substitute the actual folder.
 
 Stop here. The user decides when to pass the folder to Claude.
