@@ -1,0 +1,4 @@
+interface:
+  display_name: "Low-Poly Creature 3D Sheets"
+  short_description: "Create creature reference sheets for Claude and Blender"
+  default_prompt: "Use $low-poly-creature-3d-sheets to make a matching turnaround, production sheet and Claude handoff for an adult Triceratops with ivory horns and a teal frill."
