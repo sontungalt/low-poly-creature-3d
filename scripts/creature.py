@@ -1,10 +1,24 @@
-"""Optional recipe helpers for measured, mirrored limbs and baked square stamps."""
+"""Optional recipe helpers for measured profiles, mirrored limbs and baked square stamps."""
 
 from math import tau
 
 import numpy as np
 
 from shapes import align, bone, form, unit
+
+
+def sections(label, rows, material, driver=None, *, scale=1, n=12, power=.88):
+    """Loft one mass from increasing (z, minX, maxX, frontY, rearY) rows in H units."""
+    p = np.asarray(rows, dtype=float)
+    if (p.ndim != 2 or p.shape[1] != 5 or len(p) < 2 or not np.isfinite(p).all()
+            or not np.isfinite([scale, power]).all() or min(scale, power) <= 0
+            or not isinstance(n, int) or n < 4 or n % 4):
+        raise ValueError("Use two or more finite zXXYY rows, positive scale and power, and n divisible by 4")
+    z, left, right, front, rear = (p * scale).T
+    if np.any(np.diff(z) <= 0) or np.any(right <= left) or np.any(rear <= front):
+        raise ValueError("Use ascending heights and positive cross sections")
+    rings = zip(z, (right-left)/2, (rear-front)/2, (left+right)/2, (rear+front)/2)
+    form(label, (0, 0, 0), rings, material, driver, n, power)
 
 
 # Each entry names the segments between successive measured joint centers.
