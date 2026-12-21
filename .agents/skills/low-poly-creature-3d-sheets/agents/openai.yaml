@@ -1,4 +1,4 @@
 interface:
   display_name: "Low-Poly Creature 3D Sheets"
-  short_description: "Create creature reference sheets for Claude and Blender"
-  default_prompt: "Use $low-poly-creature-3d-sheets to make a six-view turnaround, a matching 16:9 production board with exploded parts and materials, and a measured Claude handoff for an adult Triceratops with ivory horns and a teal frill."
+  short_description: "Create six views and a detailed game asset production board"
+  default_prompt: "Use $low-poly-creature-3d-sheets to make a six-view turnaround, a full 16:9 board with a hero, scale, mesh stages, exploded parts, materials, pose and VFX studies, technical targets and four action frames, and a measured Claude handoff for an adult Triceratops with ivory horns and a teal frill."
