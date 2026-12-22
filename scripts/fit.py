@@ -7,7 +7,6 @@ import runpy
 import time
 
 import numpy as np
-from embreex import mesh_construction, rtcore_scene
 from PIL import Image
 
 # Screen right, screen down and the ray from the camera, in model coordinates.
@@ -72,6 +71,7 @@ def project(scene, verts, view, spec, size):
 
 
 def compare(g, recipe, targets, out, size=384):
+    from embreex import mesh_construction, rtcore_scene
     from bake import PALETTE
     if not targets or not isinstance(targets, dict) or not targets.keys() <= VIEWS.keys():
         raise ValueError(f"Choose one or more views from {list(VIEWS)}")
@@ -146,6 +146,7 @@ def main():
     parser.add_argument("targets", type=Path, help="JSON data with pixel boxes and visible feature points")
     parser.add_argument("--out", required=True, type=Path, help="Fresh directory for geometry previews")
     parser.add_argument("--size", type=int, default=384, choices=range(128, 1025), metavar="128..1024")
+    parser.add_argument("--quiet", action="store_true", help="Summarize misses and save pin details to fit.json")
     args = parser.parse_args()
     start = time.perf_counter()
     from shapes import g
@@ -156,6 +157,11 @@ def main():
     args.out.mkdir(parents=True)
     report = compare(g, recipe, targets, args.out, args.size)
     (args.out / "fit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    if args.quiet:
+        print(json.dumps({view: {"misses": sum(not p["ok"] for p in info["pins"]),
+                                 "pins": len(info["pins"]), "check_outline": info["check_outline"]}
+                          for view, info in report.items()}, separators=(",", ":")))
+        return
     for view, info in report.items():
         misses = [r for r in info["pins"] if not r["ok"]]
         print(view, "edge offsets LTRB", info["edge_delta_px"], "misses", len(misses), "/", len(info["pins"]),
