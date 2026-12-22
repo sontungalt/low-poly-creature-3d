@@ -36,17 +36,14 @@ sc.cycles.transparent_max_bounces = 6
 sc.cycles.volume_step_rate = 2.3
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
-try:
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    prefs.compute_device_type = "OPTIX"
-    prefs.refresh_devices()
-    for d in prefs.devices:
-        d.use = d.type == "OPTIX"
-    if any(d.type == "OPTIX" for d in prefs.devices):
-        sc.cycles.device = "GPU"
-        sc.cycles.denoiser = "OPTIX"
-except Exception as e:
-    print(e)
+device_tools = runpy.run_path(str(Path(__file__).with_name("render_device.py")))
+report["requested_device"] = opts["device"]
+report["render_device"] = device_tools["select_device"](bpy.context, opts["device"])
+print("Cycles device", report["render_device"], flush=True)
+
+
+def render_still():
+    device_tools["render_still"](bpy.ops.render.render, sc, report)
 
 
 def group(title):
@@ -398,7 +395,7 @@ def shoot(camera, yaw, stem, res):
     try:
         if stem == "Bottom":
             fl.hide_render = True
-        bpy.ops.render.render(write_still=True)
+        render_still()
     finally:
         fl.hide_render = previous
 
@@ -427,7 +424,7 @@ def review_renders():
         sc.cycles.samples = 5 if draft else 12
         def capture(stem):
             sc.render.filepath = str(out / (stem + ".png"))
-            bpy.ops.render.render(write_still=True)
+            render_still()
         capture("Neutral")
         if opts["review_focus"]:
             x, y, z, width = opts["review_focus"]

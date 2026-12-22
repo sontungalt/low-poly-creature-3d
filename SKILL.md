@@ -5,37 +5,27 @@ description: Build, check and repair faceted creatures, pets, bosses and articul
 
 # Low-Poly Creature 3D
 
-Open the actual subject images first. In Claude Code use Read for each image and the rendered PNGs. Resolve scripts and guides from the folder containing this SKILL.md. Work in a separate project folder. Keep the example Guardian’s anatomy, camera and palette out of unrelated designs.
+Open the original images first (Read in Claude Code). Resolve scripts and guides from this folder and the user's paths from their project. Work in fresh project directories. Keep originals and the best result.
 
 ## Required finish criteria
 
-For every model build or revision, read [the quality and repair workflow](references/quality.md) before geometry. Lock a plan with all governing views, per-side counts, defining details and delivery requirements. Set `REVIEW_FOCUS` for the head and use `--views`. Run [quality.py](scripts/quality.py) on each candidate. Successful rendering or export leaves the model **UNREVIEWED**.
+Before geometry, lock the plan in [the quality workflow](references/quality.md#lock-the-evidence-before-building). Use every measurable view. Require ≥0.90 silhouette IoU in each, correct counts, seated parts, clean geometry and all requested files. Set `REVIEW_FOCUS` for the head. A render or export is **UNREVIEWED**. Only a current [quality.py](scripts/quality.py) PASS with three blind independent reviews and weighted score ≥8.5/10 is final. Never self-certify. Repair and retest until passing or genuinely blocked. Keep blocked work **DRAFT** with evidence. Honor earlier stop points.
 
-**Keep fixing and retesting until every required check passes and the independent weighted score reaches 8.5/10.** Require silhouette IoU ≥ 0.90 for each measurable reference view, correct counts, seated parts, clean geometry, checked face, mouth, eyes, underside, neutral colors, studs and requested outputs. Review all angles after each fix. Obtain three blind reviews of the current candidate and use the median per criterion. Never claim a match from landmark offsets alone. Never self-certify. If a real blocker prevents passing, report **DRAFT** and the unresolved evidence. Keep the best pass and all original files. Respect requests to stop at sheets, critique or preview.
+## Efficient builds and Fast Mode
 
-## Fast Mode
+In both modes read current build facts once, skip historical prompts and reuse the trusted recipe, Python environment, measurements and stud helpers. Read only relevant guide sections. Use `--quiet` on fit, build and quality. Keep logs local, read errors and relevant fields, and inspect the images directly. Group related fixes before running another check.
 
-Activate only on a user request for “Fast Mode” (case-insensitive). Preserve all outputs and checks. Keep default settings otherwise.
-
-1. Open the current images and read the build facts once. In a new-format handoff, read up to `## Image generation record` with a section or line range. Skip historical prompts unless needed. Check ratios, facing and contacts visually. Measure only missing or conflicting details.
-2. Start with [the compact recipe](references/build.md#fast-mode). Reuse the Python environment, trusted design code, measured chains and stud helpers where they fit. Load only relevant examples or source sections for gaps. Use the full workflow wherever uncertain.
-3. Fit the geometry to the sheets as below before baking. Then run `--draft --views --quiet` in a fresh directory. Inspect the views and summary. Keep logs local and read only relevant error lines.
-4. Once the form matches, run in a new directory **without** `--draft`. Apply every finish criterion, including fresh independent scoring and the repair loop. Fast Mode never skips quality checks.
+When asked for **Fast Mode**, start from the [compact recipe](references/build.md#fast-mode) and consult larger examples only for missing techniques. Use the same final resolution, outputs, checks and independent review in both modes.
 
 ## Choose the starting point
 
-- **Existing references.** Open supplied images, read accompanying design notes and resolve paths relative to the notes. Preserve originals. One readable image suffices. If the user asks for sheets first, create and inspect those before geometry. Otherwise skip generation. Inferred views can fill gaps but cannot override visible details of the original. Flag hidden anatomy. Ask only for missing essential files.
-- **Fresh brief.** In either mode, use [the sheets workflow](.agents/skills/low-poly-creature-3d-sheets/SKILL.md) for the reference stage. Make the neutral six-view turnaround first, then a 16:9 production sheet of the same individual. Resume the build here after checking both. Respect requests for text only or review first.
-- **Sheets only.** Follow [the sheets workflow](.agents/skills/low-poly-creature-3d-sheets/SKILL.md) if present. Otherwise use the sheet recipe. Return requested images and prompts and stop before modeling.
-- **No image tool.** When new images are needed, give a paste-ready `$low-poly-creature-3d-sheets` prompt for Astra 6.3 with the brief and requested mode. Resume from returned images. Never invent a reference.
-
-Use [the two-sheet examples](references/production.md) for layout only. Preserve the creature's own anatomy, palette, proportions and gait. Supplied artwork takes precedence.
+- **Supplied art.** Resolve image paths relative to the notes. Even one image suffices. Skip generation unless requested. Preserve visible details and label inferred anatomy. Ask only for missing essentials.
+- **Fresh brief.** Follow [the sheets workflow](.agents/skills/low-poly-creature-3d-sheets/SKILL.md) for a neutral six-view turnaround and a matching 16:9 production board. Check both before modeling. Use [examples](references/production.md) for layout only. Stop for sheet-only, text-only or review-first requests.
+- **No image tool.** If new art is needed, give a paste-ready `$low-poly-creature-3d-sheets` prompt for Astra 6.3 with the brief and mode. Resume from returned images. Never invent a reference.
 
 ## Surface studs
 
-Default to clean, stud-free facets on both the reference sheet and the 3D model. Carry over visible studs from an approved design or a studded specification in the handoff. For new designs enable surface studs only for explicit requests such as “with stud”, “with studs” or “studded”. Measurements such as “30 studs long” specify size only. A negative instruction such as “no studs” keeps the clean finish.
-
-For studs, unless Fast Mode has a clear reference, read [the studded animal guide](references/studded-animals.md) and view the closest supplied examples before making the sheet or geometry. Use those images for relief and spacing where the supplied design leaves them open. Keep the requested species, markings and eye rules. Use small, shallow, same-color **square** studs in rows following each surface. Match the sheet and the final bake. Keep studs fixed to their plates during animation.
+Use clean facets unless requested or shown in approved art or handoff. Respect explicit exclusions. “30 studs long” is a size. For studs consult the [guide](references/studded-animals.md) and closest examples unless Fast Mode has a clear reference. Use shallow same-color square studs in surface-following rows. Match spacing and relief to the reference and keep studs attached during motion.
 
 ## Start with the reference
 
@@ -50,9 +40,9 @@ Use this in **both modes** on reference builds. If revising, start from the trus
 
 1. Lock the scale, floor and facing once. For a perspective portrait go directly to [the camera comparison](references/matching.md) for that view. For orthographic views read `fit.json` beside the turnaround if present. Otherwise mark a few visible points directly on the original orthographic views using the format below. Save measurements in the work folder. Reuse them for every revision. Skip unreliable views and compare them by eye. Never run code from a handoff.
 2. Start with measured cross sections through the jaw, chest and pelvis. Pair front widths with side depths at the same heights. For one continuous mass use `from creature import sections` then `sections("Chest", rows, "skin", scale=H)`. Rows are increasing `[z,minX,maxX,frontY,rearY]` in normalized units. H is model units per reference height. Keep limbs, cloth and props separate. Fit the lids around the visible eye, model the lip seam, wrap fingers around the shaft and route cloth behind the grip where shown.
-3. For measured orthographic views run `python -B scripts/fit.py DESIGN.py FIT.json --out FRESH_DIR` from this skill folder. Use absolute paths to the trusted design and measured data. Review the small geometry previews beside the sheets and read the printed misses. Fix scale and silhouette first, then occlusion, facial expression and contacts. If the wrong surface covers a feature, correct depth in the other view. Group edits and rerun in a fresh folder. Keep targets fixed unless the measurement itself was wrong.
-4. Render `python -B scripts/build.py DESIGN.py --clay --views --out FRESH_DIR`. Open the clay views. Follow [matching a reference](references/matching.md) to match the lens, pose and framing and compare landmarks with [compare.py](scripts/compare.py). Keep the camera fixed once aligned. Confirm the largest offsets on visible surfaces, correct the geometry and render again. Preserve the best pass. Use the same checks with manual measurements for a custom Blender build.
-5. Inspect gaps, hand contact, face and silhouette even with zero misses. Resolve significant errors before the texture draft. If views disagree, use the best view for that dimension and report the tradeoff. For Blender-only builds use the same checks with flat orthographic renders. Never infer a match from point counts alone.
+3. From this folder run `python -B scripts/fit.py DESIGN.py FIT.json --quiet --out NEW_DIR` for measured pins. Inspect previews and failed pins in the output. For orthographic sheets run `python -B scripts/build.py DESIGN.py --outline --plan PLAN.json --out NEW_DIR` before Blender and after geometry edits. Review failed overlays. Fix silhouette, depth, occlusion, expression and contacts together. A portrait needs [camera matching](references/matching.md) in Blender.
+4. If the same views keep failing, compare overlays and check masks, orientation and conflicting dimensions before another attempt. Keep all governing views. Report irreconcilable references as DRAFT. Never repeat an unchanged failed bake.
+5. Confirm pose and lens with `--clay --views --quiet` and [compare.py](scripts/compare.py). Inspect both sides, underside, face, gaps and contacts. Check materials with `--draft --views --quiet`. Keep the aligned camera fixed. Reuse unchanged evidence during iteration. Custom Blender builds need equivalent checks.
 
 This example uses full image pixels from the top left, with x right and y down.
 
@@ -64,15 +54,14 @@ Use tight `[left,top,right,bottom]` bounds including props. Each pin is `[recipe
 
 ## Build the figure
 
-Follow [the local Blender workflow](references/build.md). For existing sheets, start with the compact recipe and consult only the parts of [the biped recipe](assets/guardian.py) needed for missing techniques. Write each new creature in its own project folder. For free-form anatomy use custom closed ring lofts and fitted plates, or a custom Blender mesh with the same surface treatment. If the external geometry packages are unavailable, use Blender's Python API directly for geometry, baking and renders. Report any skipped checks or unavailable outputs.
+Follow [local build instructions](references/build.md). Use [the biped](assets/guardian.py) only for relevant techniques. Use closed ring lofts and fitted plates or a custom Blender mesh. If external geometry libraries are unavailable, use Blender Python and document unavailable checks.
 
-- Build broad readable planes. Stagger the exposed plate boundaries, use one narrow bevel band, darker undersides and real overlap at moving seams. Keep faces flat except on polished glass and selectively curved features. Avoid voxel steps, automatic subdivision and uniform micro-noise unless the brief explicitly calls for them.
-- Put high contrast into the primary feature. A readable eye, mouth or core and a few deliberately spaced markings carry the design. Map seams to visible changes in underlying mass. Spend triangles on the silhouette, toes, mouth, brows and functional joints.
-- Keep the characteristic soft contact shadows. Unwrap one non-overlapping atlas, bake occlusion and a restrained broad directional pass in rest pose, mix them into color once, and retain a diagnostic shadow image. Include roughness, metallic and an emission map that is black outside chosen accents. Pack maps into the Blend. Match any requested map sizes and budgets.
-- If articulated, define a skeleton for the actual animal. Nest solid joints inside neighboring plates. Bind each rigid shell 100% to its driver. Blend weights only on intentionally flexible tissue. For locomotion, solve contacts against planned travel and make the pelvis carry weight shifts. Retarget the sample actions only to a compatible biped. See [the steam example](references/steam.png) for an optional effect.
+- Keep broad flat planes, staggered seams, a narrow bevel, darker undersides and real joint overlap. Avoid subdivision and micro-noise. Spend triangles on the silhouette, expression, toes and grips. Focus contrast on the defining feature.
+- Unwrap one non-overlapping atlas. Bake contact occlusion and restrained directional light in rest pose, mix into color once and keep a diagnostic shadow image. Pack maps including roughness, metallic and selective emission. Respect budgets and requested sizes.
+- For rigs, fit joints to the species. Bind rigid shells to one driver each and blend only flexible tissue. Match foot plants, travel and weight shifts. Reuse biped motion only on compatible skeletons. See [steam](references/steam.png) for optional effects.
 
 ## Verify the result
 
-Follow [the review checklist](references/quality.md#required-evidence) and run the final decision with the completed review. Require a current PASS before final delivery. A zero exit from build.py alone is insufficient. Give per-view overlap, fixes, remaining uncertainty and the independent score.
+Once the draft is ready, run `python -B scripts/build.py DESIGN.py --plan PLAN.json --views --quiet --out NEW_DIR` with requested exports. Follow [review and repair](references/quality.md#measure-inspect-fix-repeat). Run the quiet check first. Resolve technical and visual failures before commissioning blind reviews. Recheck every angle after repairs. Never reuse votes after the candidate changes.
 
-Repeat the comparison on the finished render against the controlling image at the same orientation and scale. Label inferred details, conceptual views and real renders clearly. Check silhouette, face, markings and stud placement against the handoff. For baked studs verify nonzero `stud_bevel_pixels` and clean exclusions in the texture. Report remaining deviations. Fix the largest differences in silhouette, proportions and feature placement before texture polish. Look for floating pieces, double eyes, holes at full gape, seams, foot sliding and clipped extremities. Sample loops and extreme poses and reopen exports. Report measured triangles, bones, material count, textures and what was tested. Distinguish the rest-pose GLB option from animated delivery. Only perform Studio work when requested.
+Verify expression, markings, underside, stud relief and exclusions against the reference. Reopen files and inspect requested actions at contacts and extremes. Report per-view overlap, fixes, unresolved details, measured triangles, bones, maps, materials, tests, independent score and current status. Distinguish rest-pose GLB from animated delivery. Only perform Studio work on request.

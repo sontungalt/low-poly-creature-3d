@@ -1,5 +1,6 @@
 """Check a candidate against a frozen plan and independent reviews. Only PASS exits zero."""
 import argparse
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -25,21 +26,26 @@ def text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def geometry(checks, plan):
+def budget(checks, plan):
     failures = []
     for label, count in plan.get("part_counts", {}).items():
         actual = checks.get("part_counts", {}).get(label, 0)
         if actual != count:
             failures.append(f"{label}: expected {count} components, observed {actual}")
+    cap = min(20000, plan.get("triangle_limit", 20000))
+    if not 0 < checks.get("triangles", 0) <= cap:
+        failures.append(f"Check triangle count against {cap}")
+    return failures
+
+
+def geometry(checks, plan):
+    failures = budget(checks, plan)
     for key in ("bad_edges", "degenerate_faces", "loose_vertices", "self_intersections",
                 "inward_shells", "inspect_shells"):
         if key not in checks or checks[key] not in (0, []):
             failures.append(f"{key}: {checks.get(key, 'missing')}")
     if checks.get("contact_islands") != [checks.get("pieces")] or not checks.get("pieces"):
         failures.append(f"Unseated pieces: contact islands {checks.get('contact_islands')}")
-    cap = min(20000, plan.get("triangle_limit", 20000))
-    if not 0 < checks.get("triangles", 0) <= cap:
-        failures.append(f"Check triangle count against {cap}")
     if checks.get("draft") is not False or checks.get("clay") is not False:
         failures.append("Only a final bake can pass")
     for key, value in (("uv_layers", 1), ("uv_in_bounds", True), ("material_count", 1), ("scale_applied", True)):
@@ -120,6 +126,43 @@ def validate(plan):
     for key in ("studio", "rig", "glb"):
         if key in plan and type(plan[key]) is not bool:
             raise ValueError(f"{key} must be true or false")
+
+
+def compact(report):
+    """Keep raw measurements and review evidence on disk."""
+    summary = {"status": report["status"],
+               "iou": {k: round(v["iou"], 5) for k, v in report["views"].items()}}
+    for key in ("failures", "pending", "inspect", "deferred", "visual_score"):
+        if report.get(key) or (key == "visual_score" and report.get(key) is not None):
+            summary[key] = report[key]
+    return json.dumps(summary, separators=(",", ":"), allow_nan=False)
+
+
+def preflight(g, plan_path, out):
+    """Rest geometry only. The actual render cameras still decide final quality."""
+    from fit import VIEWS
+    plan = read(plan_path)
+    validate(plan)
+    verts = np.asarray(g["verts"], dtype=float)
+    projections = {"faces": np.asarray(g["faces"], dtype=np.int32)}
+    counts = Counter(part[0] for part in g["components"])
+    failures = budget(dict(triangles=len(g["faces"]), part_counts=counts), plan)
+    metrics, deferred = {}, []
+    for key, spec in plan["views"].items():
+        stem = STEMS[key]
+        if stem == "Preview":
+            deferred.append(key)
+            continue
+        # measure() rotates wide plan views after projection, exactly once.
+        projections[stem] = verts @ np.asarray(VIEWS[stem.lower()][:2]).T
+        value = measure(key, spec, plan_path.parent, projections, out)
+        metrics[key] = value
+        if value["iou"] < .90:
+            failures.append(f"{key} below 0.90")
+    report = dict(status="OUTLINE_ONLY", views=metrics, deferred=deferred,
+                  triangles=len(g["faces"]), failures=failures)
+    (out / "outline.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+    return report
 
 
 def evaluate(build, plan_path, out, review=None):
@@ -203,6 +246,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("plan", type=Path, help="Frozen subject, references and required views")
+    parser.add_argument("--quiet", action="store_true", help="Print only scores and outstanding issues")
     parser.add_argument("--review", type=Path, help="Completed review for this exact candidate")
     parser.add_argument("--out", type=Path, required=True, help="New evidence directory")
     args = parser.parse_args()
@@ -211,7 +255,7 @@ def main():
         report = evaluate(args.build, args.plan, args.out, args.review)
     except (KeyError, TypeError, AttributeError, ValueError, OSError, IndexError) as exc:
         parser.error(f"DRAFT. Check inputs: {exc}")
-    print(json.dumps(report, indent=2))
+    print(compact(report) if args.quiet else json.dumps(report, indent=2))
     return 0 if report["status"] == "PASS" else 1
 
 
