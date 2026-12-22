@@ -401,9 +401,10 @@ def shoot(camera, yaw, stem, res):
 
 
 if opts["views"]:
+    view_size = 512 if clay else 448 if draft else 840
     for title, yaw, pitch in [("Front", 0, 0), ("Side", 90, 0), ("Opposite", -90, 0),
                               ("Back", 180, 0), ("Top", 0, 90), ("Bottom", 0, -90)]:
-        shoot(camera(title, yaw, pitch, True), yaw, title, min(opts["preview"], 512 if clay else 448) if clay or draft else 840)
+        shoot(camera(title, yaw, pitch, True), yaw, title, view_size)
 hero = camera("Portrait", opts["yaw"], opts["pitch"], opts["lens"] == 0)
 shoot(hero, opts["yaw"], "Preview", opts["preview"] if clay or draft else 1200)
 np.savez_compressed(out / "projections.npz", **projections)

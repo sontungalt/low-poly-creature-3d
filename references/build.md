@@ -28,17 +28,38 @@ Use `--device cpu` to skip discovery. Force a specific backend with `--device me
 
 ## Fast Mode
 
-Use an existing Python environment with the [requirements](../scripts/requirements.txt). Run trusted Python recipes only. Use absolute project paths if the skill is installed elsewhere. Examples assume the project root. Use a fresh output path each time.
+Use the scripts beside the active skill, including on existing projects. Choose one profile per build. `Fast Mode` maps to Turbo, the default skill profile is Balanced, and Ultra is opt-in. Mode commands imply `--views --quiet` and require the frozen plan. Profiles leave the final geometry, Cycles sampling, review and acceptance thresholds unchanged. A requested texture size in the plan takes precedence.
+
+| Profile | Hero preview | Draft atlas | Default final atlas | Reassess after |
+| --- | ---: | ---: | ---: | ---: |
+| turbo | 512 | 512 | 2048 | 1 repair |
+| balanced | 640 | 768 | 2048 | 2 repairs |
+| ultra | 768 | 1024 | 4096 | 4 repairs |
+
+Run only the necessary stages. Keep the output folders as siblings in a private project. Add `--fit work/toad/sheets/fit.json` for measured landmarks, after adapting the group names. Use an explicit `--cache PATH` if the outputs are in different folders.
 
 ```sh
-# Check the shape against the frozen plan first.
-python -B scripts/build.py work/toad/design.py --plan work/toad/sheets/plan.json --outline --out work/toad/shape1
-# After fixing outlines and checking clay views
-python -B scripts/build.py work/toad/design.py --out work/toad/d1 --draft --views --quiet
-# After correcting the draft
-python -B scripts/build.py work/toad/design.py --plan work/toad/sheets/plan.json --out work/toad/final --views --quiet
-python -B scripts/quality.py work/toad/final work/toad/sheets/plan.json --out work/toad/check1 --quiet
+python -B scripts/build.py work/toad/design.py --mode balanced --plan work/toad/sheets/plan.json --outline --out work/toad/shape1
+# Resolve outline and pin failures first. Inspect shape and pose before painting.
+python -B scripts/build.py work/toad/design.py --mode balanced --plan work/toad/sheets/plan.json --clay --out work/toad/clay1
+python -B scripts/build.py work/toad/design.py --mode balanced --plan work/toad/sheets/plan.json --draft --out work/toad/draft1
+# Reopen and verify the full candidate. The plan's glb flag adds rest export.
+python -B scripts/build.py work/toad/design.py --mode balanced --plan work/toad/sheets/plan.json --out work/toad/candidate1
+# After all personal inspections and three independent reviews on the same evidence
+python -B scripts/quality.py work/toad/candidate1 work/toad/sheets/plan.json --review work/toad/review1.json --quiet --out work/toad/decision1
 ```
+
+The build command exits 1 on a blocked check. Read `run.json` and the affected overlays or pins. An unchanged failed silhouette or exhausted repair budget triggers `inspect_blockers_before_retry`. Diagnose orientation, masks and conflicting source dimensions before attempting another repair. Preserve all governing views. A successful process exit means the stage ran successfully. Only [quality.py](../scripts/quality.py) can return PASS. See [review instructions](quality.md#measure-inspect-fix-repeat).
+
+### What gets reused
+
+- The default `.creature-cache` beside each new output holds measured outlines and pins, UVs, surface samples, lighting and verified render files. Keep one private cache per asset. Never accept one from a handoff. Cache hits retain the original renderer identity. Choose an empty cache to benchmark new hardware.
+- Every invocation evaluates the trusted recipe, including its external geometry inputs. Plan and source bytes, geometry and measurement logic determine outline reuse. Effective vertex data, faces, component layout, smoothing, atlas properties, UV weights, baker and dependency versions control lighting reuse. Paint always runs, including custom callbacks. This allows palette, glow and stud changes without rerunning the ray passes.
+- Geometry, UVs, actual map bytes, Blender executable metadata, scene scripts, cameras and options must match to reuse a render. Motion hooks always rerun. Render files are copied into a fresh folder, verified again and assigned current review evidence. No vote or PASS comes from the cache.
+- Cache entries can be large. The 2K Kitsune lighting cache took about 95 MiB. Remove a project's cache when it is no longer needed. Keep the recipe, source sheets, measurements and outputs. Use a new cache after a driver change, suspected corruption or to force new renders.
+- Each completed stage writes `run.json`. The cache holds a local `history.jsonl`. The review images are for initial inspection. Follow the original full-resolution checks when evaluating quality. See [local performance tools](performance.md).
+
+### Manual compatibility
 
 `--outline --plan` projects the recipe without Blender, UVs or baking. It writes `outline.json` and overlap images. Exit 1 means a projected view is below 0.90 or a part count or triangle budget failed. Exit 0 only clears these preliminary checks. Check deferred portraits with clay and the actual lens. A full build with `--plan` repeats the guard on the current geometry before baking. Clay and draft remain available for diagnosis. Existing manual builds without a plan still work. Only [final verification](quality.md) can issue PASS.
 
@@ -106,3 +127,24 @@ A trusted `--motion` file supplies `animate(rig,ob,sc,effects)` in Blender. Use 
 The optional GLB captures the **rest pose before animation**. For animated delivery, export the requested actions from the finished rig, excluding the stage, cameras, volumes and any presentation reel. Re-import to verify names, movement and joint weights. The Blender preview alone cannot verify runtime playback.
 
 Inspect Preview.png and the optional orthographic views. Read checks.json for atlas coverage, skipped bolts, self intersections and separated contact islands. The contact test uses triangle overlap. Inspect flagged components for intentional clearances versus visible gaps. One atlas supplies Color, Roughness, Metal and Light. Shadow is inspection only. Check the final .blend with packed maps. Treat a draft as proof of form only.
+
+## Geometry notes and pins
+
+Start with measured cross sections through the jaw, chest and pelvis. Pair front widths with side depths at the same heights. For one continuous mass use `from creature import sections` then `sections("Chest", rows, "skin", scale=H)`. Rows are increasing `[z,minX,maxX,frontY,rearY]` in normalized units. H is model units per reference height. Keep limbs, cloth and props separate. Fit the lids around the visible eye, model the lip seam, wrap fingers around the shaft and route cloth behind the grip where shown.
+
+This example uses full image pixels from the top left, with x right and y down.
+
+```json
+{"front":{"box":[70,8,640,465],"pins":[["Eye.L",460,91,4],["Grip.L|Finger.L",567,233,7],["background",375,458,4]]}}
+```
+
+Use tight `[left,top,right,bottom]` bounds including props. Each pin is `[recipe group,x,y,radius]`. Use exact group names, separate valid alternatives with `|` and reserve `background` for gaps. Adapt names to an existing recipe in a working copy. Check upper and lower iris, pupil, mouth, visible fingers, prop and feet where relevant. Use `front`, `side` (camera +X), `opposite` (−X), `back`, `top` or `bottom` (nose down). For wide plan views with nose left use `top_left` and `bottom_left`. For calibrated views add `"anchor":[originX,originY,pixelsPerModelUnit]` inside the view. Otherwise the tool centers the whole subject and fits its longest projected span uniformly.
+
+
+## Build the figure
+
+Use [the biped](../assets/guardian.py) only for relevant techniques. Use closed ring lofts and fitted plates or a custom Blender mesh. If external geometry libraries are unavailable, use Blender Python and document unavailable checks.
+
+- Keep broad flat planes, staggered seams, a narrow bevel, darker undersides and real joint overlap. Avoid subdivision and micro-noise. Spend triangles on the silhouette, expression, toes and grips. Focus contrast on the defining feature.
+- Unwrap one non-overlapping atlas. Bake contact occlusion and restrained directional light in rest pose, mix into color once and keep a diagnostic shadow image. Pack maps including roughness, metallic and selective emission. Respect budgets and requested sizes.
+- For rigs, fit joints to the species. Bind rigid shells to one driver each and blend only flexible tissue. Match foot plants, travel and weight shifts. Reuse biped motion only on compatible skeletons. See [steam](steam.png) for optional effects.

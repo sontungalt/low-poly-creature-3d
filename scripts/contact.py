@@ -1,5 +1,7 @@
 """Make one labelled inspection sheet from a build, stills or a recorded Studio playtest."""
 import argparse
+import json
+import math
 from io import BytesIO
 from pathlib import Path
 import subprocess
@@ -36,6 +38,8 @@ def build_sheet(folder, evidence=None):
 
 
 def frame(clip, seconds):
+    if not math.isfinite(seconds) or seconds < 0:
+        raise ValueError("Expected a non-negative timestamp")
     data = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(seconds), "-i",
                            str(clip.resolve()), "-frames:v", "1", "-f", "image2pipe",
                            "-vcodec", "png", "-"], check=True, stdout=subprocess.PIPE).stdout
@@ -49,11 +53,19 @@ def main():
     parser.add_argument("images", nargs="*", type=Path)
     parser.add_argument("--video", type=Path, help="Local recording. Requires ffmpeg on PATH")
     parser.add_argument("--times", type=float, nargs="+", help="Timestamps in seconds")
+    parser.add_argument("--timeline", type=Path, help="JSON from the Studio playtest adapter")
+    parser.add_argument("--offset", type=float, default=0, help="Seconds from recording start to test start")
     parser.add_argument("--out", required=True, type=Path)
     a = parser.parse_args()
     if a.out.exists() or a.out.suffix.lower() != ".png":
         parser.error("Use a fresh PNG path")
-    if a.video and a.times and not a.images and all(t >= 0 for t in a.times):
+    if a.timeline:
+        if a.images or a.times or not a.video:
+            parser.error("Use --timeline with only --video and optional --offset")
+        data = json.loads(a.timeline.read_text(encoding="utf-8"))
+        frames = [(row["label"], frame(a.video, a.offset + row["seconds"])) for row in data["frames"]]
+        print(json.dumps({"frames": len(frames), "errors": data["errors"]}))
+    elif a.video and a.times and not a.images and all(t >= 0 for t in a.times):
         frames = [(f"{t:.2f}s", frame(a.video, t)) for t in a.times]
     elif a.images and not a.video and not a.times:
         frames = [(p.stem, p) for p in a.images]

@@ -82,6 +82,11 @@ class Workflow(unittest.TestCase):
         targets.write_text(json.dumps(dict(front=dict(box=[0,0,128,128],pins=[["background",64,64,4]]))))
         result = self.invoke("pin", "--fit", str(targets), fail=True)
         self.assertIn("front: 1 missed pins", result["failures"])
+        repeat = self.invoke("pin2", "--fit", str(targets), fail=True)
+        self.assertIn("pins", repeat["cache_hits"])
+        targets.write_text(targets.read_text().replace("background", "Body"))
+        fixed = self.invoke("pin3", "--outline", "--fit", str(targets))
+        self.assertNotIn("pins", fixed["cache_hits"])
 
     def test_corrupt_entry(self):
         self.invoke("one", "--outline")
@@ -130,6 +135,43 @@ class Workflow(unittest.TestCase):
             info = self.invoke("incomplete", fail=True)
             self.assertFalse(info["review_ready"])
             self.assertFalse((self.root/"incomplete"/"evidence"/"blind.json").exists())
+
+    def test_complete_evidence_and_recheck_after_cache_hit(self):
+        from fit import VIEWS
+        from silhouette import STEMS
+
+        def fixture(command, **kwargs):
+            self.fake_blender(command, **kwargs)
+            tmp, out = map(Path, command[-2:])
+            mesh, opts, report = read(tmp / "input.json")
+            report.update(bad_edges=0, degenerate_faces=0, loose_vertices=0,
+                          self_intersections=[], inward_shells=[], inspect_shells=[],
+                          contact_islands=[1], uv_layers=1, uv_in_bounds=True, material_count=1,
+                          scale_applied=True, packed_images=list("ABCD"), glb_rest_pose_reimport=True)
+            (out / "checks.json").write_text(json.dumps(report))
+            (out / "Test.glb").write_bytes(b"fixture")
+            coords = np.asarray(mesh["verts"])
+            views = {stem: coords @ np.array(VIEWS[view][:2]).T
+                     for view,stem in STEMS.items() if view in VIEWS}
+            views["Preview"] = views["Front"]
+            np.savez(out / "projections.npz", faces=np.array(mesh["faces"]), **views)
+
+        self.data["texture_size"] = 512
+        self.plan.write_text(json.dumps(self.data))
+        with patch.object(build.subprocess, "run", side_effect=fixture) as renderer:
+            info = self.invoke("accepted")
+            self.assertTrue(info["review_ready"])
+            first = read(self.root/"accepted"/"evidence"/"blind.json")
+            self.assertEqual(first["ballot"]["reviewer"], "")
+            self.data["brief"] = "Updated brief"
+            self.plan.write_text(json.dumps(self.data))
+            new = self.invoke("rechecked")
+            second = read(self.root/"rechecked"/"evidence"/"blind.json")
+            self.assertNotEqual(first["evidence_id"], second["evidence_id"])
+            self.assertIn("render", new["cache_hits"])
+            self.assertEqual(renderer.call_count, 1)
+            self.assertEqual(new["pending"], ["Independent review required"])
+            self.assertEqual(new["status"], "DRAFT")
 
     @unittest.skipUnless(os.environ.get("TEST_BLENDER"), "set TEST_BLENDER for real Cycles")
     def test_cycles_reopen_and_repeat(self):

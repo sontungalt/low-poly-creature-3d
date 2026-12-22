@@ -41,10 +41,10 @@ def packages():
     builder = read("SKILL.md").replace(f"{SHEET_DIR}/SKILL.md", "references/sheet-workflow.md")
     recipe = sheet.split("\n---\n", 1)[1].lstrip().replace("](references/", "](")
     runtime = (
-        "agents/openai.yaml", "references/build.md", "references/steam.png",
+        "agents/openai.yaml", "references/performance.md", "references/build.md", "references/steam.png",
         "references/studded-animals.md", "assets/guardian.py", "assets/biped_motion.py",
         "scripts/render_device.py", "scripts/test_portable.py",
-        "scripts/workflow.py", "scripts/test_workflow.py", "scripts/build_cache.py",
+        "assets/vfx_playtest.luau", "scripts/workflow.py", "scripts/test_workflow.py", "scripts/build_cache.py",
         "scripts/contact.py", "scripts/metrics.py", "scripts/benchmark.py",
         "scripts/bake.py", "scripts/build.py", "scripts/creature.py", "scripts/scene.py",
         "scripts/shapes.py", "scripts/requirements.txt", "scripts/test_fast.py",

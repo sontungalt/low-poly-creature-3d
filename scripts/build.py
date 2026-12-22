@@ -125,7 +125,8 @@ def main():
     if focus is not None and (np.shape(focus) != (4,) or not np.isfinite(focus).all() or focus[3] <= 0):
         parser.error("REVIEW_FOCUS needs world x, y, z and positive close-up width")
     opts = dict(
-        device=a.device, threads=a.threads, preview=run.preview if run else 640,
+        device=a.device, threads=a.threads,
+        preview=run.preview if run else (768 if a.clay else 640),
         review_focus=focus,
         name=name,
         clay=a.clay,

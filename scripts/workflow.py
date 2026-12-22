@@ -3,8 +3,13 @@ import json
 from pathlib import Path
 import time
 
+import numpy as np
+import PIL
+import scipy
+
 from build_cache import key, publish, restore
 from contact import build_sheet
+from metrics import image_tokens
 from quality import compact, evaluate, preflight, read, validate
 
 # Hero preview width, draft atlas, default final atlas, repair budget.
@@ -44,7 +49,8 @@ class Run:
                  for k in ("image", "mask") if k in spec}
         paths.update(self.plan_path.parent / p for p in self.plan.get("sources", []))
         self.plan_key = key(self.plan, *sorted(paths))
-        shape = key(self.plan_key, g["verts"], g["faces"], g["components"],
+        shape = key(self.plan_key, np.__version__, scipy.__version__, PIL.__version__,
+                    g["verts"], g["faces"], g["components"],
                     *(ROOT / f for f in ("quality.py", "silhouette.py", "fit.py", "workflow.py")))
         names = ["outline.json"] + [view+"-overlap.png" for view in self.plan["views"]
                                    if STEMS[view] != "Preview"]
@@ -56,17 +62,34 @@ class Run:
             publish(self.cache, "outline", shape, self.out, names)
         if targets:
             measurements = read(targets)
-            (self.out / "pins").mkdir()
-            pins = compare(g, recipe, measurements, self.out / "pins")
-            (self.out / "fit.json").write_text(json.dumps(pins, indent=2))
+            from fit import VIEWS
+            if not isinstance(measurements, dict) or not measurements or not measurements.keys() <= VIEWS.keys():
+                raise ValueError("Choose supported pin views from fit.py")
+            folder = self.out / "pins"
+            folder.mkdir()
+            token = key(shape, measurements, g["groups"], g["mats"], recipe.get("PALETTE", {}),
+                        ROOT / "bake.py")
+            files = ["fit.json"] + [view + ".png" for view in measurements]
+            if restore(self.cache, "pins", token, folder, files):
+                self.info["cache_hits"].append("pins")
+                pins = read(folder / "fit.json")
+            else:
+                pins = compare(g, recipe, measurements, folder)
+                (folder / "fit.json").write_text(json.dumps(pins, indent=2))
+                publish(self.cache, "pins", token, folder, files)
             for view, check in pins.items():
                 misses = sum(not pin["ok"] for pin in check["pins"])
                 if misses:
                     report["failures"].append(f"{view}: {misses} missed pins")
         self.info.update(iou=json.loads(compact(report))["iou"], triangles=report["triangles"],
                          failures=report["failures"], deferred=report["deferred"])
-        if self.stage == "final" and not self.plan["views"]:
-            report["failures"].append("No measurable reference")
+        if self.stage == "final":
+            if not self.plan["views"]:
+                report["failures"].append("No measurable reference")
+            if recipe.get("REVIEW_FOCUS") is None:
+                report["failures"].append("Set REVIEW_FOCUS for the two head close-ups")
+            if (self.plan.get("rig") or self.plan.get("actions")) and not g["bones"]:
+                report["failures"].append("Rig missing")
         self.mark("preflight")
         if report["failures"] or self.stage == "outline":
             build_sheet(self.out, self.out)
@@ -98,6 +121,9 @@ class Run:
         self.finish("inspect_then_review" if ready else "fix_candidate")
 
     def finish(self, next_step):
+        contacts = [p for p in (self.out / "contact.png", self.out / "overlays.png",
+                                self.out / "evidence" / "overlays.png") if p.is_file()]
+        self.info["estimated_sheet_tokens"] = image_tokens(contacts)
         self.info["seconds"] = round(time.perf_counter()-self.start, 4)
         self.info["next"] = next_step
         self.info["plan_key"] = self.plan_key
@@ -110,8 +136,8 @@ class Run:
                         row = json.loads(line)
                     except ValueError:
                         continue
-                    if row.get("plan_key") == self.plan_key:
-                        if row["failures"]:
+                    if isinstance(row, dict) and row.get("plan_key") == self.plan_key and "iou" in row:
+                        if row.get("failures"):
                             previous.append(row)
                         else:
                             previous.clear()
