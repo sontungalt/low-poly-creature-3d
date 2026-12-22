@@ -20,17 +20,29 @@ The builder starts Blender in a new background process. Pass `--blender "/path/t
 - `--views` adds Front, Side (+X), Opposite (−X), Back, Top and Bottom to the portrait. Both plan views have the nose down. Bottom hides the stage to expose the underside. All modes write projected bounds and optional landmarks per view. See [matching a reference](matching.md) for the camera settings and how to read the offsets.
 - `--draft` writes a 768 px bake with 8+4 rays and a 640 px preview. The full build uses a 2048 px bake with 36+12 samples and a 1200 px portrait.
 
+## Render devices
+
+`--device auto` selects the first backend with a detected GPU in the order OptiX, CUDA, HIP, Metal, oneAPI. Blender must expose the backend and have a compatible driver. Auto uses CPU if discovery fails or finds no GPU. On a recoverable GPU render error it retries that view once on CPU and stays there. A driver crash that terminates Blender requires a new run.
+
+Use `--device cpu` to skip discovery. Force a specific backend with `--device metal`, `hip`, `oneapi`, `optix` or `cuda`. An unavailable forced device fails explicitly. `--threads 0` lets Blender choose the CPU thread count. Use a positive value such as `--threads 4` to limit it. See `render_device` and any `fallback_from` in `checks.json`. No user preferences are saved.
+
 ## Fast Mode
 
 Use an existing Python environment with the [requirements](../scripts/requirements.txt). Run trusted Python recipes only. Use absolute project paths if the skill is installed elsewhere. Examples assume the project root. Use a fresh output path each time.
 
 ```sh
+# Check the shape against the frozen plan first.
+python -B scripts/build.py work/toad/design.py --plan work/toad/sheets/plan.json --outline --out work/toad/shape1
+# After fixing outlines and checking clay views
 python -B scripts/build.py work/toad/design.py --out work/toad/d1 --draft --views --quiet
 # After correcting the draft
-python -B scripts/build.py work/toad/design.py --out work/toad/final --views --quiet
+python -B scripts/build.py work/toad/design.py --plan work/toad/sheets/plan.json --out work/toad/final --views --quiet
+python -B scripts/quality.py work/toad/final work/toad/sheets/plan.json --out work/toad/check1 --quiet
 ```
 
-`--quiet` saves verbose bake and Blender output to `build.log`. On failure inspect its tail. Check `checks.json` and the images themselves. Use `--clay --views --quiet` for a neutral preview before the texture draft. Keep requested motion and export checks in the final. The optional `--glb` is rest pose only.
+`--outline --plan` projects the recipe without Blender, UVs or baking. It writes `outline.json` and overlap images. Exit 1 means a projected view is below 0.90 or a part count or triangle budget failed. Exit 0 only clears these preliminary checks. Check deferred portraits with clay and the actual lens. A full build with `--plan` repeats the guard on the current geometry before baking. Clay and draft remain available for diagnosis. Existing manual builds without a plan still work. Only [final verification](quality.md) can issue PASS.
+
+Use `--quiet` on fit and quality to keep full results in their JSON files. On build, `--quiet` saves verbose bake and Blender output to `build.log`. On failure inspect its tail. Check `checks.json` and the images themselves. Use `--clay --views --quiet` for a neutral preview before the texture draft. Keep requested motion and export checks in the final. The optional `--glb` is rest pose only.
 
 Start a recipe with the relevant parts below. Use the handoff's origin and facing. For H-normalized rows, use `S = 10 / longest_span_in_H` to get model units. Pass raw rows with `scale=S` to limbs. Scale other coordinates once. Keep physical size separate. Fit the proportions to the artwork.
 
