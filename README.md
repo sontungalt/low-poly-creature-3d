@@ -4,9 +4,9 @@
 
 Turn a creature brief into reference sheets, a low-poly Blender model and a rig that fits the animal. Build in one pass with Codex, or create the sheets in Astra 6.3 and give them to Claude Code for modeling, baking and animation.
 
-![Yellow and white ethereal dragon in the same pose, with clean facets on the left and baked square studs on the right](references/dragon-comparison.png)
+![Steam Guardian venting two plumes of steam beside a yellow and white dragon with baked square studs](references/steam-guardian-and-dragon.png)
 
-*Dragon reference art generated from the [example brief](#copy-paste-prompts-for-an-ethereal-dragon).* Ask for **clean facets, no studs** for the left finish. For the right, ask for **square studs baked into the skin**. The baker paints the relief into the texture without adding geometry. Both finishes support baked contact shadows. See the [rendered Blender example](#build-the-example) below.
+[Build the Breakwater Guardian](#build-the-example) to try its Steam action, or use the [dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon) to recreate the dragon on the right. The baker adds the square studs to the skin texture without increasing the triangle count.
 
 ## When is a model finished?
 
@@ -129,7 +129,7 @@ These measurements help locate problems. Review the previews and the final Blend
 
 ## Copy-paste prompts for an ethereal dragon
 
-To match the design above, attach the [dragon comparison](references/dragon-comparison.png) and specify the left or right finish. Use the first prompt for a complete build in Codex. To review the design before modeling, skip to [the two-step workflow](#review-the-sheets-first).
+Attach the [banner](references/steam-guardian-and-dragon.png) and use only the dragon on the right as the visual reference. Use the first prompt for a complete build in Codex, or [review the sheets first](#review-the-sheets-first) before modeling.
 
 ### Build the dragon in one pass
 
@@ -198,7 +198,7 @@ the six matching views, a three-quarter hero shot and an action preview
 for each clip. Show the comparisons and flag any remaining differences.
 ```
 
-For clean facets, specify “no studs” in both steps and omit the stud instructions. A request for a creature “30 studs long” sets its size and keeps the surface clean. The [studded animal guide](references/studded-animals.md) shows how to follow the curves of fur, wings, shells, and scales with small square details.
+Ask for **square studs baked into the skin** to get the finish shown above. “30 studs long” specifies size alone. The [studded animal guide](references/studded-animals.md) shows how to place rows of studs along curved surfaces.
 
 For a design review before modeling, ask for the sheets alone.
 
