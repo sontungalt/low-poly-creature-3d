@@ -403,9 +403,9 @@ def shoot(camera, yaw, stem, res):
 if opts["views"]:
     for title, yaw, pitch in [("Front", 0, 0), ("Side", 90, 0), ("Opposite", -90, 0),
                               ("Back", 180, 0), ("Top", 0, 90), ("Bottom", 0, -90)]:
-        shoot(camera(title, yaw, pitch, True), yaw, title, 512 if clay else 448 if draft else 840)
+        shoot(camera(title, yaw, pitch, True), yaw, title, min(opts["preview"], 512 if clay else 448) if clay or draft else 840)
 hero = camera("Portrait", opts["yaw"], opts["pitch"], opts["lens"] == 0)
-shoot(hero, opts["yaw"], "Preview", 768 if clay else 640 if draft else 1200)
+shoot(hero, opts["yaw"], "Preview", opts["preview"] if clay or draft else 1200)
 np.savez_compressed(out / "projections.npz", **projections)
 
 
@@ -420,7 +420,7 @@ def review_renders():
         for light_data, _ in lamps:
             light_data.color = (1, 1, 1)
         bg.inputs[0].default_value = (0.55, 0.55, 0.55, 1)
-        sc.render.resolution_x = sc.render.resolution_y = 640 if draft else 960
+        sc.render.resolution_x = sc.render.resolution_y = opts["preview"] if draft else 960
         sc.cycles.samples = 5 if draft else 12
         def capture(stem):
             sc.render.filepath = str(out / (stem + ".png"))

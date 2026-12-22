@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from render_device import CHOICES
 
@@ -36,6 +37,7 @@ def find_blender(explicit):
 
 
 def main():
+    start = time.perf_counter()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recipe", type=Path, help="Python geometry and paint recipe")
     parser.add_argument("--out", required=True, type=Path, help="New or empty output directory")
@@ -44,6 +46,10 @@ def main():
                         help="Cycles backend, default auto with CPU fallback")
     parser.add_argument("--threads", type=int, default=0, help="Blender CPU threads, 0 for automatic")
     parser.add_argument("--plan", type=Path, help="Check orthographic outlines and budgets before a full bake")
+    parser.add_argument("--mode", type=str.lower, choices=("turbo", "balanced", "ultra"),
+                        help="Run plan checks, cache, contacts and final verification")
+    parser.add_argument("--fit", type=Path, help="Optional pin measurements for --mode")
+    parser.add_argument("--cache", type=Path, help="Trusted project-local cache for --mode")
     quality = parser.add_mutually_exclusive_group()
     quality.add_argument("--outline", action="store_true", help="Only check recipe geometry against --plan")
     quality.add_argument("--draft", action="store_true", help="Fast 768px bake, 640px preview")
@@ -53,6 +59,12 @@ def main():
     parser.add_argument("--glb", action="store_true", help="Export and re-import a rest-pose GLB")
     parser.add_argument("--motion", type=Path, help="Optional Blender Python hook for this skeleton")
     a = parser.parse_args()
+    if a.mode:
+        if not a.plan:
+            parser.error("--mode requires --plan")
+        a.views = a.quiet = True
+    elif a.fit or a.cache:
+        parser.error("--fit and --cache require --mode")
     if a.threads < 0:
         parser.error("--threads must be nonnegative")
     if a.outline and (not a.plan or a.motion or a.glb):
@@ -72,7 +84,18 @@ def main():
         raise ValueError("Give NAME a short filename with letters, digits, spaces, dash or underscore")
     if not g["components"]:
         raise ValueError("Recipe supplied no shapes")
-    if a.plan and not (a.clay or a.draft):
+    run = None
+    if a.mode:
+        from workflow import Run
+        run = Run(a, out, start)
+        out.mkdir(exist_ok=True, parents=True)
+        if not run.check(g, recipe, a.fit):
+            if run.info["failures"]:
+                raise SystemExit(1)
+            return
+        if run.plan.get("glb") and run.stage == "final":
+            a.glb = True
+    elif a.plan and not (a.clay or a.draft):
         from quality import preflight, compact
         out.mkdir(exist_ok=True, parents=True)
         check = preflight(g, a.plan.expanduser().resolve(strict=True), out)
@@ -102,7 +125,7 @@ def main():
     if focus is not None and (np.shape(focus) != (4,) or not np.isfinite(focus).all() or focus[3] <= 0):
         parser.error("REVIEW_FOCUS needs world x, y, z and positive close-up width")
     opts = dict(
-        device=a.device, threads=a.threads,
+        device=a.device, threads=a.threads, preview=run.preview if run else 640,
         review_focus=focus,
         name=name,
         clay=a.clay,
@@ -136,8 +159,14 @@ def main():
     log = out / "build.log"
     with log.open("w", encoding="utf-8") as stream, contextlib.redirect_stdout(stream):
         print(f"Build details: {log}", file=sys.stderr)
-        render(blender, out, recipe, opts, report, stream)
+        render(blender, out, recipe, opts, report, stream, run)
     result = json.loads((out / "checks.json").read_text(encoding="utf-8"))
+    if run:
+        run.info.update(device=result.get("render_device"), fallback_from=result.get("fallback_from"))
+        run.verify()
+        if run.info["failures"] or (run.stage == "final" and not run.info["review_ready"]):
+            raise SystemExit(1)
+        return
     info = result.get("bake", {})
     summary = dict(
         device=result.get("render_device"), fallback_from=result.get("fallback_from"),
@@ -151,14 +180,17 @@ def main():
     print(json.dumps(summary, separators=(",", ":")))
 
 
-def render(blender, out, recipe, opts, report, stream=None):
+def render(blender, out, recipe, opts, report, stream=None, run=None):
     import numpy as np
     from shapes import g
     root = Path(__file__).resolve().parent
     if not opts["clay"]:
         from bake import bake
         (out / "textures").mkdir()
-        uv, report["bake"] = bake(g, recipe, out / "textures", opts["draft"])
+        extra = dict(cache=run.cache, size=run.atlas, hits=run.info["cache_hits"]) if run else {}
+        uv, report["bake"] = bake(g, recipe, out / "textures", opts["draft"], **extra)
+    if run:
+        run.mark("bake")
     with tempfile.TemporaryDirectory(prefix="creature-") as folder:
         tmp = Path(folder)
         (tmp / "input.json").write_text(
@@ -166,6 +198,27 @@ def render(blender, out, recipe, opts, report, stream=None):
         )
         if not opts["clay"]:
             np.save(tmp / "uv.npy", uv)
+        # A motion hook may depend on arbitrary external data. Rerun it every time.
+        reusable = run and not opts["motion"]
+        if reusable:
+            from build_cache import key, publish, restore
+            from quality import RENDERS
+            binary = Path(blender).resolve()
+            stat = binary.stat()
+            inputs = [tmp / "input.json", root / "scene.py", root / "render_device.py"]
+            if not opts["clay"]:
+                inputs.extend([tmp / "uv.npy", *sorted((out / "textures").glob("*.png"))])
+            token = key(str(binary), stat.st_size, stat.st_mtime_ns, *inputs)
+            names = ["checks.json", "projections.npz"]
+            names += [s + ".png" for s in RENDERS[:7 if opts["clay"] else 10]]
+            if not opts["clay"]:
+                names.append(opts["name"] + ".blend")
+            if opts["glb"]:
+                names.append(opts["name"] + ".glb")
+            if restore(run.cache, "render", token, out, names):
+                run.info["cache_hits"].append("render")
+                run.mark("render")
+                return
         if stream:
             stream.flush()
         subprocess.run(
@@ -190,6 +243,10 @@ def render(blender, out, recipe, opts, report, stream=None):
         )
     if not (out / "checks.json").is_file():
         raise RuntimeError("Blender did not finish verification")
+    if run:
+        if reusable and all((out / name).is_file() for name in names):
+            publish(run.cache, "render", token, out, names)
+        run.mark("render")
 
 
 if __name__ == "__main__":
