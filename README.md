@@ -69,6 +69,20 @@ The [matching guide](references/matching.md) covers lens settings, the six ortho
 
 Use [custom colors](references/build.md#match-the-palette) for markings, reflected light and glowing materials. If your v1.1 recipe used `EMISSION` to override one color, include all materials you want to glow in that dictionary. Recipes without an explicit `EMISSION` retain the default Guardian lighting.
 
+## Portable rendering
+
+The builder selects a Cycles device automatically. It checks which backends Blender exposes and looks for a usable GPU. Available options depend on your Blender build, hardware and drivers.
+
+| Hardware | Cycles option |
+| --- | --- |
+| Mac with a supported GPU | Metal |
+| AMD on Windows or Linux | HIP |
+| NVIDIA | OptiX, then CUDA |
+| Intel | oneAPI |
+| No supported GPU | CPU with automatic thread count |
+
+Keep the default for automatic fallback. Use `--device cpu` to skip GPU discovery or [choose a backend and thread count](references/build.md#render-devices). The build summary and `checks.json` record the selection. Device settings apply to this background process. The texture baker still runs separately on the CPU.
+
 ## Fast Mode
 
 Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. The builder includes the [geometry helpers](scripts/creature.py).
@@ -100,9 +114,11 @@ rig the wings, animate a looping hover and verify the final renders.
 
 The sheets step keeps the full-resolution turnaround and production sheet. It reuses approved art and puts measurements, joint positions, colors and surface details before the image prompt history. Claude checks those measurements against the images and fills in gaps. It can reuse limb shapes and stud patterns, then adjust the parts that differ from the reference.
 
+Before a full bake, the builder can [check orthographic silhouettes](references/build.md#fast-mode), part counts and triangle limits without launching Blender. Claude uses these checks in both modes. When a shape fails, it gets the affected views and overlap images immediately. A perspective portrait still needs the Blender camera.
+
 The builder uses a 768 px draft for corrections. It still runs the full 2048 px bake with 36 ambient and 12 directional samples, checks the packed Blender file and reviews the requested views and animations. A failed check calls for another correction. Custom output requirements still apply.
 
-Fast Mode changes the workflow without switching models or changing account settings. Savings depend on the design and revisions. For [manual builds](references/build.md#fast-mode), `--quiet` keeps detailed logs on disk and prints a short summary. Only use `--draft` for previews.
+Fast Mode changes the workflow without switching models or changing account settings. Savings depend on the design and revisions. For [manual builds](references/build.md#fast-mode), use `--quiet` with fit, build and quality to keep full evidence on disk and send short summaries to the agent. Only use `--draft` for previews.
 
 ### Fit the model to the reference before baking
 

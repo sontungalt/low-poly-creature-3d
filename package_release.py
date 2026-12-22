@@ -43,6 +43,7 @@ def packages():
     runtime = (
         "agents/openai.yaml", "references/build.md", "references/steam.png",
         "references/studded-animals.md", "assets/guardian.py", "assets/biped_motion.py",
+        "scripts/render_device.py", "scripts/test_portable.py",
         "scripts/bake.py", "scripts/build.py", "scripts/creature.py", "scripts/scene.py",
         "scripts/shapes.py", "scripts/requirements.txt", "scripts/test_fast.py",
         "scripts/fit.py", "scripts/test_fit.py", "scripts/compare.py", "references/matching.md",
