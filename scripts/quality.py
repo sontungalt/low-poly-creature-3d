@@ -204,6 +204,18 @@ def evaluate(build, plan_path, out, review=None):
         if checks.get("glb_rest_pose_reimport") is not True:
             failures.append("Unverified GLB")
     files.extend(root / path for path in plan.get("sources", []))
+    if "fit_file" in plan:
+        fit, source, results = root / plan["fit_file"], build / "pins/source.json", build / "pins/fit.json"
+        files.extend([fit, source, results])
+        if all(p.is_file() for p in (fit, source, results)):
+            expected, measured = read(fit), read(results)
+            if expected != read(source) or expected.keys() != measured.keys():
+                failures.append("Landmarks changed since the build")
+            else:
+                for view, spec in expected.items():
+                    pins = measured[view]["pins"]
+                    if [p["pin"] for p in pins] != spec.get("pins", []) or not all(p["ok"] for p in pins):
+                        failures.append(f"{view}: unverified landmarks")
     for spec in plan["views"].values():
         files.append(root / spec["image"])
         if "mask" in spec:
