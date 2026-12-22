@@ -9,14 +9,14 @@ Work in the image-capable Astra 6.3 session selected by the user. Use the sessio
 
 ## Fast Mode
 
-On an explicit “Fast Mode” request (case-insensitive), keep both full-resolution sheets and all checks. Reuse approved work, generate only missing or changed sheets, and correct genuine drift. Skip extra variants and repeated explanations. Keep standard behavior otherwise.
+On a “Fast Mode” or “Turbo” request (case-insensitive), keep both full-resolution sheets and all checks. Reuse approved work, generate only missing or changed sheets, and correct genuine drift. Skip extra variants and repeated explanations. Keep standard behavior otherwise.
 
 Put the build facts first in `handoff.md`. Replace long prose with short bullets and a compact landmark table. Keep the exact image prompts once under a final `## Image generation record` heading, separate from build instructions. Include these fields when visible:
 
 - Set H = 1 from ground to crown, excluding props. For flying or elongated creatures name a clear alternative baseline. Record the pixel endpoints, view order and directions. Use one origin at the ground below the pelvis, +X toward the animal's left, +Y toward its rear, +Z up. Give overall spans in H and each view's scale if different.
 - Give key positions as (x,y,z) in H. For limb chains add radius r as a fourth value. List left rows once, right overrides for asymmetry. Mark estimates and unknowns. Include eyes, feet, grasp and prop contact as relevant.
 - For bipeds use shoulder/elbow/wrist and hip/knee/ankle. For amphibians add the hind foot after the ankle. For quadrupeds and dragons use shoulder/elbow/wrist/forefoot and hip/knee/hock/hindfoot. For wings use root/elbow/wrist/tip. Adapt to actual anatomy. Record color hex values, stud pitch in H, relief direction and exclusions when applicable.
-- Check measurements against the final images after edits. Include requested outputs and action names. Pass “Fast Mode” in the suggested Claude command. Never run the build here.
+- Check measurements against the final images after edits. Include requested outputs and action names. Pass the requested profile (Turbo, Balanced or Ultra) to Claude. Fast Mode maps to Turbo. Reuse the same measured sheets for all profiles. Never run the build here.
 
 ## Establish one design
 

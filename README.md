@@ -83,9 +83,26 @@ The builder selects a Cycles device automatically. It checks which backends Blen
 
 Keep the default for automatic fallback. Use `--device cpu` to skip GPU discovery or [choose a backend and thread count](references/build.md#render-devices). The build summary and `checks.json` record the selection. Device settings apply to this background process. The texture baker still runs separately on the CPU.
 
+## Incremental builds
+
+```text
+/low-poly-creature-3d Balanced. Build from work/fox/sheets/.
+Keep the approved references, reuse measurements and lighting, and check every view.
+```
+
+| Mode | Best for | Preview | Default final texture |
+| --- | --- | ---: | ---: |
+| Turbo (Fast Mode) | Rapid revisions | 512 px | 2K |
+| Balanced (default) | Regular builds | 640 px | 2K |
+| Ultra | Detailed material work | 768 px | 4K |
+
+The requested texture size in the plan wins. Every mode uses the same 90% per-view requirement, technical checks and three blind reviews with an 8.5/10 threshold. The [build command](references/build.md#fast-mode) checks silhouettes and supplied pins before baking. It reuses UVs and lighting on paint edits, writes an inspection sheet and withholds review requests while technical failures remain.
+
+On a Kitsune color edit, three paired trials reduced median **bake time from 38.85 to 7.37 seconds** with identical UVs and maps. The compact overview used an estimated **76% fewer image tokens**. These are individual stages. See the [benchmark method and limitations](references/performance.md), session usage tool and optional Studio playtest adapter. Run `python verify_release.py` in a checkout to test source and packaged builds. Set `TEST_BLENDER` to an absolute Blender executable to include the CPU render and export test.
+
 ## Fast Mode
 
-Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for the standard workflow. It works with existing sheets, including older handoffs. The builder includes the [geometry helpers](scripts/creature.py).
+Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for Balanced builds. It works with existing sheets, including older handoffs. The builder includes the [geometry helpers](scripts/creature.py).
 
 **Make the references in Astra 6.3**
 

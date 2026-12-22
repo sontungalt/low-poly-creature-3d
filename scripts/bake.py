@@ -1,6 +1,10 @@
 """Bake the armor using the original two ray passes and position-based paint."""
 
 import math
+from pathlib import Path
+from importlib.metadata import version
+
+from build_cache import key, lighting
 import numpy as np
 import xatlas
 from embreex import rtcore_scene, mesh_construction as mc
@@ -45,8 +49,8 @@ def square_studs(u, v, pitch, *, fill=0.48, contrast=0.14, inset=False):
     return (-contrast if inset else contrast) * light * band
 
 
-def bake(g, recipe, out, draft):
-    N = 768 if draft else 2048
+def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
+    N = size or (768 if draft else 2048)
     nsun, nsky = (4, 8) if draft else (12, 36)
     report = {"size": N, "ambient_rays": nsky, "directional_rays": nsun}
     cols = {**PALETTE, **recipe.get("PALETTE", {})}
@@ -201,14 +205,24 @@ def bake(g, recipe, out, draft):
             out.append(np.stack([ao / nr, shadow / nsun], axis=1))
         return np.concatenate(out)
 
-    uv = atlasgen()
-    ids, bary = rast(uv)
+    def compute():
+        uv = atlasgen()
+        ids, bary = rast(uv)
+        idx = ids[ids >= 0]
+        fn, ns = normals()
+        pts = np.einsum("ij,ijk->ik", bary[ids >= 0], f[idx])
+        nrm = unit(np.einsum("ij,ijk->ik", bary[ids >= 0], ns[idx]))
+        del bary, ns
+        return uv, ids, pts, nrm, occlusion(pts, nrm, fn[idx], nsky), report.copy()
+
+    # Key evaluated geometry, including sidecar-driven coordinates, rather than recipe text.
+    token = None if cache is None else key(
+        Path(__file__), np.__version__, version("xatlas"), version("embreex"),
+        v, face, g["components"], g["issmooth"], recipe.get("UV_WEIGHT", {}), report)
+    uv, ids, pts, nrm, rays, meta = lighting(cache, token, compute, hits)
+    report.update(meta)
     idx = ids[ids >= 0]
-    fn, ns = normals()
-    pts = np.einsum("ij,ijk->ik", bary[ids >= 0], f[idx])
-    nrm = unit(np.einsum("ij,ijk->ik", bary[ids >= 0], ns[idx]))
-    del bary, ns
-    ao, cast = occlusion(pts, nrm, fn[idx], nsky).T
+    ao, cast = rays.T
     pt, n = pts, nrm
     x, y, z = pt.T
     rgb = np.array([list(bytes.fromhex(cols[m][0])) for m in g["mats"]], "f")[idx]
