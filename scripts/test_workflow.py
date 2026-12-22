@@ -63,7 +63,10 @@ class Workflow(unittest.TestCase):
 
     def test_repeat_and_changed_mask(self):
         self.assertFalse(self.invoke("one", "--outline")["failures"])
-        self.assertEqual(self.invoke("two", "--outline")["cache_hits"], ["outline"])
+        self.assertEqual(self.invoke("two", "--outline")["cache_hits"], ["outline", "pins"])
+        with Image.open(self.root / "two" / "overlays.png") as im:
+            self.assertEqual(im.size, (480, 264))
+        self.assertEqual(read(self.root / "two" / "pins" / "fit.json")["front"]["pins"], [])
         pic = Image.new("RGBA", (128,128), "white")
         pic.paste((0,0,0,0), (0,0,70,110))
         pic.save(self.root / "mask.png")
@@ -88,11 +91,65 @@ class Workflow(unittest.TestCase):
         fixed = self.invoke("pin3", "--outline", "--fit", str(targets))
         self.assertNotIn("pins", fixed["cache_hits"])
 
+    def test_prepare_and_automatic_pins(self):
+        from prepare import prepare
+        fit = self.root / "measured.json"
+        panel = dict(self.data["views"]["front"], pins=[["background", 64, 64, 5]])
+        fit.write_text(json.dumps(dict(front=panel)))
+        out = self.root / "ref"
+        spec = dict(brief="Test", features={"body": 1}, studs=False, actions=["Idle"])
+        prepare(fit, spec, out)
+        self.plan = out / "plan.json"
+        self.assertTrue(read(self.plan)["rig"])
+        self.assertTrue((out / "masks.png").exists())
+        with self.assertRaises(FileExistsError):
+            prepare(fit, spec, out)
+        result = self.invoke("prepared", "--outline", fail=True)
+        self.assertIn("front: 1 missed pins", result["failures"])
+
+    def test_complete_bake_cache_and_paint(self):
+        from bake import bake
+        from shapes import box
+        box("Body", (0,0,1), (2,2,2), "steel", None, bevel=.05)
+        sidecar = self.root / "ink.txt"
+        sidecar.write_text("55")
+        calls = []
+
+        def paint(ctx):
+            calls.append(1)
+            ctx["rgb"][:] = int(sidecar.read_text())
+            return dict(stud_bevel_pixels=1)
+
+        recipe = dict(__file__=str(self.recipe), BAKE_INPUTS=["ink.txt"], paint=paint, SUPERSAMPLE=2)
+        def check(name, hits):
+            folder = self.root / name
+            folder.mkdir()
+            found = []
+            uv, meta = bake(g, recipe, folder, False, cache=self.cache, size=128, hits=found)
+            self.assertEqual(found, hits)
+            self.assertEqual(meta["stud_bevel_pixels"], 1)
+            self.assertEqual(meta["supersample"], 2)
+            with Image.open(folder / "Color.png") as image:
+                self.assertEqual(image.size, (128,128))
+                self.assertEqual(image.getpixel((64,64))[0], int(sidecar.read_text()))
+            return uv
+
+        np.testing.assert_array_equal(check("a", []), check("b", ["maps"]))
+        self.assertEqual(len(calls), 1)
+        sidecar.write_text("88")
+        check("c", ["lighting"])
+        self.recipe.write_text(DESIGN + "# new paint")
+        check("d", ["lighting"])
+        self.assertEqual(len(calls), 3)
+        recipe["SUPERSAMPLE"] = 3
+        with self.assertRaises(ValueError):
+            check("e", [])
+
     def test_corrupt_entry(self):
         self.invoke("one", "--outline")
         next(self.cache.glob("outline/*/outline.json")).write_text("{}")
         result = self.invoke("two", "--outline")
-        self.assertEqual(result["cache_hits"], [])
+        self.assertEqual(result["cache_hits"], ["pins"])
         self.assertGreater(result["iou"]["front"], .9)
 
     @staticmethod
@@ -157,6 +214,10 @@ class Workflow(unittest.TestCase):
             np.savez(out / "projections.npz", faces=np.array(mesh["faces"]), **views)
 
         self.data["texture_size"] = 512
+        self.plan.write_text(json.dumps(self.data))
+        self.data["fit_file"] = "fit.json"
+        (self.root / "fit.json").write_text(json.dumps(dict(front=dict(box=[0,0,128,128],
+                                                                    pins=[["Body",64,64,5]]))))
         self.plan.write_text(json.dumps(self.data))
         with patch.object(build.subprocess, "run", side_effect=fixture) as renderer:
             info = self.invoke("accepted")

@@ -24,6 +24,20 @@ full sheets folder. Preserve the original. Fix the model and recheck all
 views until it passes the technical checks and independent 8.5/10 review.
 ```
 
+## Triangle budgets
+
+New plans default to **9,000 triangles for the whole creature** in every mode. Pick the lowest count that preserves shape and motion. Set `triangle_limit` in the [plan](references/quality.md) for a smaller budget or an explicitly requested exception up to 20,000. The outline check reports the excess and the three largest parts before baking.
+
+| Creature complexity | Target triangles | Preserve first |
+| --- | ---: | --- |
+| Small pets | 2,000–4,000 | Eyes, ears and head shape |
+| Standard animals | 4,000–6,000 | Leg bends, paws and body profile |
+| Detailed creatures | 6,000–7,000 | Facial features and distinct markings |
+| Dragons and large bosses | 7,000–8,000 | Wing edges, horns and tail curves |
+| Highly detailed bosses | 8,000–9,000 | Moving jaws, multiple tails and joint loops |
+
+For a nine-tailed Kitsune with an opening jaw, use the top tier. Keep the mouth and tail tips intact, simplify broad stretches of fur and bake the studs into the texture. Compare all six views and test the open jaw and spread tails before accepting the reduction.
+
 ## What Claude gets
 
 ![Emberback production sheet with a volcanic hero, six views, relative scale, mesh study, exploded parts, materials, poses, effects and four action frames](references/production-example.png)
@@ -92,8 +106,8 @@ Keep the approved references, reuse measurements and lighting, and check every v
 
 | Mode | Best for | Preview | Default final texture |
 | --- | --- | ---: | ---: |
-| Turbo (Fast Mode) | Rapid revisions | 512 px | 2K |
-| Balanced (default) | Regular builds | 640 px | 2K |
+| Turbo (Claude Code default) | Rapid revisions | 512 px | 2K |
+| Balanced (Codex default) | Regular builds | 640 px | 2K |
 | Ultra | Detailed material work | 768 px | 4K |
 
 The requested texture size in the plan wins. Every mode uses the same 90% per-view requirement, technical checks and three blind reviews with an 8.5/10 threshold. The [build command](references/build.md#fast-mode) checks silhouettes and supplied pins before baking. It reuses UVs and lighting on paint edits, writes an inspection sheet and withholds review requests while technical failures remain.
@@ -102,7 +116,7 @@ On a Kitsune color edit, three paired trials reduced median **bake time from 38.
 
 ## Fast Mode
 
-Add **Fast Mode** to either prompt to spend less time on setup and repeated work. Leave it out for Balanced builds. It works with existing sheets, including older handoffs. The builder includes the [geometry helpers](scripts/creature.py).
+Claude Code defaults to **Turbo**. Codex defaults to **Balanced**. Request **Fast Mode** for Turbo in either tool. Use the [measured handoff](references/build.md#measured-handoffs) to prepare six views at once and the [surface paint hook](references/build.md#surface-paint) to reuse unchanged maps. It works with existing sheets, including older handoffs. The builder includes the [geometry helpers](scripts/creature.py).
 
 **Make the references in Astra 6.3**
 

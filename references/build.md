@@ -28,7 +28,7 @@ Use `--device cpu` to skip discovery. Force a specific backend with `--device me
 
 ## Fast Mode
 
-Use the scripts beside the active skill, including on existing projects. Choose one profile per build. `Fast Mode` maps to Turbo, the default skill profile is Balanced, and Ultra is opt-in. Mode commands imply `--views --quiet` and require the frozen plan. Profiles leave the final geometry, Cycles sampling, review and acceptance thresholds unchanged. A requested texture size in the plan takes precedence.
+Use the scripts beside the active skill, including on existing projects. Choose one profile per build. `Fast Mode` maps to Turbo, Claude Code defaults to Turbo, Codex defaults to Balanced, and Ultra is opt-in. Mode commands imply `--views --quiet` and require the frozen plan. Profiles leave the final geometry, Cycles sampling, review and acceptance thresholds unchanged. A requested texture size in the plan takes precedence.
 
 | Profile | Hero preview | Draft atlas | Default final atlas | Reassess after |
 | --- | ---: | ---: | ---: | ---: |
@@ -51,10 +51,27 @@ python -B scripts/quality.py work/toad/candidate1 work/toad/sheets/plan.json --r
 
 The build command exits 1 on a blocked check. Read `run.json` and the affected overlays or pins. An unchanged failed silhouette or exhausted repair budget triggers `inspect_blockers_before_retry`. Diagnose orientation, masks and conflicting source dimensions before attempting another repair. Preserve all governing views. A successful process exit means the stage ran successfully. Only [quality.py](../scripts/quality.py) can return PASS. See [review instructions](quality.md#measure-inspect-fix-repeat).
 
+### Measured handoffs
+
+Use the existing plan if available. For a new measured handoff, replace the example fields with the actual brief, feature counts, sources and requested outputs.
+
+```sh
+python -B scripts/prepare.py work/fox/sheets/fit.json --brief '{"brief":"White fox","studs":true,"features":{"tails":9},"actions":["Idle"],"glb":true,"sources":["production.png"]}' --out work/fox/ref
+python -B scripts/build.py work/fox/design.py --mode turbo --plan work/fox/ref/plan.json --outline --out work/fox/shape1
+```
+
+Panel and source paths are relative to the input fit file. For older boxes add `--image PATH` and, for opaque art, `--background RRGGBB` sampled from the sheet. Inspect masks.png before freezing. Reconcile group names in the new fit.json without dropping pins. Keep all views. The plan automatically checks those pins in mode builds. The CPU outline sheet pairs each flat preview with its silhouette. Orange marks missing area and blue marks excess. Inspect the full files when needed.
+
+### Surface paint
+
+Start with the standard markings, emission and stud helpers. For complex custom work define `paint(ctx)` in the recipe. Edit the NumPy arrays `rgb`, `emit` (0–255) and `rough` (0–1) in place. Read positions `P` divided by the recipe scale `S` (default 1), surface and face normals `n` and `fn`, occlusion `ao`, selectors `tag` and `mat`, and `recipe`. Return a dict with the actual `stud_bevel_pixels` count when painting studs. Protect eyes and other focal details. For fine edges use `SUPERSAMPLE = 2` on final maps up to 2048. This increases time and memory.
+
+For deterministic recipes set `BAKE_INPUTS = []` if self-contained or list **all** local dependencies, e.g. `BAKE_INPUTS = ["paint.py", "arms.py", "arms.json"]`. Files resolve relative to the recipe. The recipe itself, geometry, settings, baker, versions and declared files key the UVs and five maps. Keep motion separate. Omit BAKE_INPUTS for random, time-dependent, environment-dependent or incompletely declared paint. A cache hit still requires inspection and verification.
+
 ### What gets reused
 
 - The default `.creature-cache` beside each new output holds measured outlines and pins, UVs, surface samples, lighting and verified render files. Keep one private cache per asset. Never accept one from a handoff. Cache hits retain the original renderer identity. Choose an empty cache to benchmark new hardware.
-- Every invocation evaluates the trusted recipe, including its external geometry inputs. Plan and source bytes, geometry and measurement logic determine outline reuse. Effective vertex data, faces, component layout, smoothing, atlas properties, UV weights, baker and dependency versions control lighting reuse. Paint always runs, including custom callbacks. This allows palette, glow and stud changes without rerunning the ray passes.
+- Every invocation evaluates the trusted recipe, including its external geometry inputs. Plan and source bytes, geometry and measurement logic determine outline reuse. Effective vertex data, faces, component layout, smoothing, atlas properties, UV weights, baker and dependency versions control lighting reuse. By default paint runs again, including custom callbacks. Only deterministic recipes with explicit bake inputs can reuse complete maps. This allows palette, glow and stud changes without rerunning the ray passes.
 - Geometry, UVs, actual map bytes, Blender executable metadata, scene scripts, cameras and options must match to reuse a render. Motion hooks always rerun. Render files are copied into a fresh folder, verified again and assigned current review evidence. No vote or PASS comes from the cache.
 - Cache entries can be large. The 2K Kitsune lighting cache took about 95 MiB. Remove a project's cache when it is no longer needed. Keep the recipe, source sheets, measurements and outputs. Use a new cache after a driver change, suspected corruption or to force new renders.
 - Each completed stage writes `run.json`. The cache holds a local `history.jsonl`. The review images are for initial inspection. Follow the original full-resolution checks when evaluating quality. See [local performance tools](performance.md).

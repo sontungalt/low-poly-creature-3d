@@ -59,6 +59,8 @@ def main():
     parser.add_argument("--glb", action="store_true", help="Export and re-import a rest-pose GLB")
     parser.add_argument("--motion", type=Path, help="Optional Blender Python hook for this skeleton")
     a = parser.parse_args()
+    if a.plan and not a.mode and "fit_file" in json.loads(a.plan.expanduser().read_text(encoding="utf-8-sig")):
+        parser.error("Use --mode turbo, balanced or ultra to check the linked landmarks")
     if a.mode:
         if not a.plan:
             parser.error("--mode requires --plan")

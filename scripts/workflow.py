@@ -8,7 +8,7 @@ import PIL
 import scipy
 
 from build_cache import key, publish, restore
-from contact import build_sheet
+from contact import build_sheet, sheet
 from metrics import image_tokens
 from quality import compact, evaluate, preflight, read, validate
 
@@ -48,6 +48,12 @@ class Run:
         paths = {self.plan_path.parent / spec[k] for spec in self.plan["views"].values()
                  for k in ("image", "mask") if k in spec}
         paths.update(self.plan_path.parent / p for p in self.plan.get("sources", []))
+        if "fit_file" in self.plan:
+            linked = (self.plan_path.parent / self.plan["fit_file"]).resolve(strict=True)
+            if targets and targets.resolve() != linked:
+                raise ValueError("Use the pin file linked by the frozen plan")
+            targets = linked
+            paths.add(linked)
         self.plan_key = key(self.plan, *sorted(paths))
         shape = key(self.plan_key, np.__version__, scipy.__version__, PIL.__version__,
                     g["verts"], g["faces"], g["components"],
@@ -60,11 +66,19 @@ class Run:
         else:
             report = preflight(g, self.plan_path, self.out)
             publish(self.cache, "outline", shape, self.out, names)
+        measurements = {}
         if targets:
             measurements = read(targets)
             from fit import VIEWS
             if not isinstance(measurements, dict) or not measurements or not measurements.keys() <= VIEWS.keys():
                 raise ValueError("Choose supported pin views from fit.py")
+            if "fit_file" in self.plan and set(measurements) != set(report["views"]):
+                raise ValueError("Keep the measured views in the linked fit file")
+        if self.stage == "outline":
+            # Fill missing camera previews only. A box alone never certifies any landmark.
+            for view in report["views"]:
+                measurements.setdefault(view, {"box": self.plan["views"][view]["box"]})
+        if measurements:
             folder = self.out / "pins"
             folder.mkdir()
             token = key(shape, measurements, g["groups"], g["mats"], recipe.get("PALETTE", {}),
@@ -77,6 +91,8 @@ class Run:
                 pins = compare(g, recipe, measurements, folder)
                 (folder / "fit.json").write_text(json.dumps(pins, indent=2))
                 publish(self.cache, "pins", token, folder, files)
+            if "fit_file" in self.plan:
+                (folder / "source.json").write_text(json.dumps(measurements, sort_keys=True))
             for view, check in pins.items():
                 misses = sum(not pin["ok"] for pin in check["pins"])
                 if misses:
@@ -92,7 +108,14 @@ class Run:
                 report["failures"].append("Rig missing")
         self.mark("preflight")
         if report["failures"] or self.stage == "outline":
-            build_sheet(self.out, self.out)
+            if self.stage == "outline" and report["views"]:
+                panels = []
+                for view, result in report["views"].items():
+                    panels.append((view + " / flat", self.out / "pins" / (view + ".png")))
+                    panels.append((f"{view} / IoU {result['iou']:.3f}", self.out / (view + "-overlap.png")))
+                sheet(panels, self.out / "overlays.png", columns=4, size=240)
+            else:
+                build_sheet(self.out, self.out)
             self.finish("fix_geometry" if report["failures"] else "inspect_outline")
             return False
         return True
@@ -149,5 +172,5 @@ class Run:
             stream.write(json.dumps(self.info, separators=(",", ":")) + "\n")
         short = {k: v for k, v in self.info.items()
                  if k in ("status", "seconds", "next", "failures", "iou", "cache_hits",
-                          "pending", "device", "fallback_from", "review_ready") and v != []}
+                          "pending", "device", "fallback_from", "review_ready", "triangles") and v != []}
         print(json.dumps(short, separators=(",", ":")))

@@ -12,6 +12,8 @@ from PIL import Image
 
 from silhouette import measure, thumbnails, STEMS
 
+DEFAULT_TRIANGLE_LIMIT = 9000
+MAX_TRIANGLE_LIMIT = 20000
 WEIGHTS = dict(V1=3, V2=2, V3=2, V4=2, V5=2, V6=1, V7=1, V8=1, V9=1)
 INSPECTIONS = ("masks_and_cameras", "silhouette_and_gaps", "face_and_eyes", "mouth_and_contacts",
                "underside_and_sides", "color_and_studs", "mesh_uv_and_scale", "delivery")
@@ -26,15 +28,31 @@ def text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def budget(checks, plan):
+def triangle_limit(plan):
+    limit = plan.get("triangle_limit", DEFAULT_TRIANGLE_LIMIT)
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("triangle_limit must be a positive integer")
+    return min(MAX_TRIANGLE_LIMIT, limit)
+
+
+def budget(checks, plan, components=()):
     failures = []
     for label, count in plan.get("part_counts", {}).items():
         actual = checks.get("part_counts", {}).get(label, 0)
         if actual != count:
             failures.append(f"{label}: expected {count} components, observed {actual}")
-    cap = min(20000, plan.get("triangle_limit", 20000))
-    if not 0 < checks.get("triangles", 0) <= cap:
-        failures.append(f"Check triangle count against {cap}")
+    cap = triangle_limit(plan)
+    count = checks.get("triangles")
+    if type(count) is not int or count <= 0:
+        failures.append("Expected a positive integer triangle count")
+    elif count > cap:
+        message = f"{count} triangles exceed {cap} by {count - cap}"
+        costs = Counter()
+        for name, _, _, _, size in components:
+            costs[name] += size
+        if costs:
+            message += ". Largest parts " + ", ".join(f"{k} {n}" for k, n in costs.most_common(3))
+        failures.append(message)
     return failures
 
 
@@ -110,6 +128,7 @@ def template(plan, token):
 
 
 def validate(plan):
+    triangle_limit(plan)
     if not isinstance(plan["views"], dict) or not plan["views"].keys() <= STEMS.keys():
         raise ValueError(f"List every governing view using {list(STEMS)}")
     if not isinstance(plan["features"], dict) or not plan["features"]:
@@ -146,7 +165,7 @@ def preflight(g, plan_path, out):
     verts = np.asarray(g["verts"], dtype=float)
     projections = {"faces": np.asarray(g["faces"], dtype=np.int32)}
     counts = Counter(part[0] for part in g["components"])
-    failures = budget(dict(triangles=len(g["faces"]), part_counts=counts), plan)
+    failures = budget(dict(triangles=len(g["faces"]), part_counts=counts), plan, g["components"])
     metrics, deferred = {}, []
     for key, spec in plan["views"].items():
         stem = STEMS[key]
@@ -160,7 +179,7 @@ def preflight(g, plan_path, out):
         if value["iou"] < .90:
             failures.append(f"{key} below 0.90")
     report = dict(status="OUTLINE_ONLY", views=metrics, deferred=deferred,
-                  triangles=len(g["faces"]), failures=failures)
+                  triangles=len(g["faces"]), triangle_limit=triangle_limit(plan), failures=failures)
     (out / "outline.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
     return report
 
@@ -185,6 +204,18 @@ def evaluate(build, plan_path, out, review=None):
         if checks.get("glb_rest_pose_reimport") is not True:
             failures.append("Unverified GLB")
     files.extend(root / path for path in plan.get("sources", []))
+    if "fit_file" in plan:
+        fit, source, results = root / plan["fit_file"], build / "pins/source.json", build / "pins/fit.json"
+        files.extend([fit, source, results])
+        if all(p.is_file() for p in (fit, source, results)):
+            expected, measured = read(fit), read(results)
+            if expected != read(source) or expected.keys() != measured.keys():
+                failures.append("Landmarks changed since the build")
+            else:
+                for view, spec in expected.items():
+                    pins = measured[view]["pins"]
+                    if [p["pin"] for p in pins] != spec.get("pins", []) or not all(p["ok"] for p in pins):
+                        failures.append(f"{view}: unverified landmarks")
     for spec in plan["views"].values():
         files.append(root / spec["image"])
         if "mask" in spec:

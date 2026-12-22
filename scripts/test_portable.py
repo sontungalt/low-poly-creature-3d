@@ -100,6 +100,18 @@ class Outline(unittest.TestCase):
         self.assertEqual(report["deferred"], ["preview"])
         self.assertEqual(json.loads(compact(report))["status"], "OUTLINE_ONLY")
 
+    def test_outline_identifies_expensive_parts_only_when_over_budget(self):
+        self.plan.write_text(json.dumps(self.spec))
+        geo = dict(verts=[[0, 0, 0], [0, 100, 0], [60, 0, 0]], faces=[[0, 1, 2]] * 9000,
+                   components=[("Tail", 0, 3, 0, 3000), ("Tail", 0, 3, 3000, 3000),
+                               ("Body", 0, 3, 6000, 3000)])
+        self.assertEqual(preflight(geo, self.plan, self.root)["failures"], [])
+        geo["faces"].append([0, 1, 2])
+        geo["components"].append(("Nose", 0, 3, 9000, 1))
+        report = preflight(geo, self.plan, self.root)
+        self.assertIn("9001 triangles exceed 9000 by 1", compact(report))
+        self.assertIn("Tail 6000, Body 3000, Nose 1", compact(report))
+
     def test_failed_plan_stops_before_blender_or_bake(self):
         recipe = self.root / "test.py"
         recipe.write_text('from shapes import oval\noval("Body", (0,0,2), 2, "petrol", None)')

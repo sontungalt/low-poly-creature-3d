@@ -4,7 +4,10 @@ import math
 from pathlib import Path
 from importlib.metadata import version
 
-from build_cache import key, lighting
+import json
+import tempfile
+
+from build_cache import key, lighting, publish, restore
 import numpy as np
 import xatlas
 from embreex import rtcore_scene, mesh_construction as mc
@@ -50,9 +53,50 @@ def square_studs(u, v, pitch, *, fill=0.48, contrast=0.14, inset=False):
 
 
 def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
-    N = size or (768 if draft else 2048)
-    nsun, nsky = (4, 8) if draft else (12, 36)
-    report = {"size": N, "ambient_rays": nsky, "directional_rays": nsun}
+    """Only opt in to final-map reuse for deterministic recipes with declared inputs."""
+    size = size or (768 if draft else 2048)
+    ss = 1 if draft else recipe.get("SUPERSAMPLE", 1)
+    if type(ss) is not int or ss not in (1, 2) or size * ss > 4096:
+        raise ValueError("SUPERSAMPLE must be 1 or 2 and the working atlas at most 4096")
+    if cache is None or "BAKE_INPUTS" not in recipe:
+        return _bake(g, recipe, out, draft, cache, size, ss, hits)
+
+    inputs = recipe["BAKE_INPUTS"]
+    if not isinstance(inputs, (tuple, list)) or not all(isinstance(p, str) for p in inputs):
+        raise ValueError("BAKE_INPUTS must list filenames relative to the recipe")
+    source = Path(recipe["__file__"]).resolve(strict=True)
+    files = [source, *(source.parent / p for p in inputs)]
+    settings = {k: recipe[k] for k in ("UV_WEIGHT", "PALETTE", "EMISSION", "MARKING",
+                "MARKING_COLOR", "MARKING_METAL", "HALO_COLOR", "GLOWS", "CAST", "S") if k in recipe}
+    token = key(Path(__file__), Path(__file__).with_name("shapes.py"),
+                [version(p) for p in ("numpy", "xatlas", "embreex", "scipy", "Pillow")],
+                draft, size, ss, inputs, *files, settings, np.asarray(g["verts"], "f"),
+                np.asarray(g["faces"], "I"), g["components"], g["issmooth"], g["mats"], g["groups"])
+    maps = ["Color.png", "Shadow.png", "Metal.png", "Roughness.png", "Light.png"]
+    names = maps + ["uv.npy", "report.json"]
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        stage = Path(tmp)
+        if restore(cache, "maps", token, stage, names):
+            uv = np.load(stage / "uv.npy", allow_pickle=False)
+            report = json.loads((stage / "report.json").read_text())
+            if hits is not None:
+                hits.append("maps")
+        else:
+            uv, report = _bake(g, recipe, stage, draft, cache, size, ss, hits)
+            np.save(stage / "uv.npy", uv, allow_pickle=False)
+            (stage / "report.json").write_text(json.dumps(report))
+            publish(cache, "maps", token, stage, names)
+        for name in maps:
+            (stage / name).replace(out / name)
+        return uv, report
+
+
+def _bake(g, recipe, out, draft, cache, size, ss, hits):
+    N = size * ss
+    nsun, nsky = (4, 8) if draft else ((6, 12) if ss == 2 else (12, 36))
+    report = {"size": size, "ambient_rays": nsky, "directional_rays": nsun}
+    if ss > 1:
+        report["supersample"] = ss
     cols = {**PALETTE, **recipe.get("PALETTE", {})}
     missing = set(g["mats"]) - cols.keys()
     if missing:
@@ -99,7 +143,7 @@ def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
             )
         a.add_mesh(sc * 8.0, face)
         opts = xatlas.PackOptions()
-        opts.padding = 4
+        opts.padding = 4 * ss
         opts.resolution = N
         opts.bilinear = True
         opts.blockAlign = False
@@ -303,6 +347,18 @@ def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
             emit[~G] += halo[~G, None] * [52, 23, 3]
     for material, color in emission.items():
         emit[mat(material)] = list(bytes.fromhex(color))
+    if callable(recipe.get("paint")):
+        fn = unit(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0]))
+        ctx = dict(P=pt / recipe.get("S", 1), n=n, fn=fn[idx], tag=tag, mat=mat,
+                   rgb=rgb, emit=emit, rough=rough, ao=ao, recipe=recipe)
+        details = recipe["paint"](ctx) or {}
+        if "stud_bevel_pixels" in details:
+            count = int(details["stud_bevel_pixels"])
+            if not 0 <= count <= len(idx):
+                raise ValueError("Invalid painted stud count")
+            report["stud_bevel_pixels"] = count
+        if not all(np.isfinite(a).all() for a in (rgb, emit, rough)):
+            raise ValueError("Non-finite paint values")
     near = distance_transform_edt(ids < 0, return_distances=False, return_indices=True)
 
     def tex(v):
@@ -311,7 +367,10 @@ def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
         return ar[tuple(near)]
 
     def save(name, v):
-        Image.fromarray(np.clip(tex(v)[::-1], 0, 255).astype("uint8")).save(
+        im = tex(v)[::-1]
+        if ss > 1:
+            im = im.reshape(size, ss, size, ss, *im.shape[2:]).mean((1, 3))
+        Image.fromarray(np.clip(im, 0, 255).astype("uint8")).save(
             out / (name + ".png"), compress_level=4
         )
 
