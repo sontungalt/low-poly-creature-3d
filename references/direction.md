@@ -8,6 +8,20 @@ Use the [two-sheet prompts and checks](production.md) for new designs. Start wit
 
 Keep the default animal stud-free. When surface studs are explicitly requested, apply [the studded animal references](studded-animals.md) to every view and the final model.
 
+## Triangle budgets
+
+Count the whole creature. Use the upper end of the appropriate range for `triangle_limit` unless the brief gives a budget. Smaller counts are fine when the shape and motion hold up.
+
+| Creature complexity | Target triangles | Preserve first |
+| --- | ---: | --- |
+| Small pets | 2,000–4,000 | Eyes, ears and head shape |
+| Standard animals | 4,000–6,000 | Leg bends, paws and body profile |
+| Detailed creatures | 6,000–7,000 | Facial features and distinct markings |
+| Dragons and large bosses | 7,000–8,000 | Wing edges, horns and tail curves |
+| Highly detailed bosses | 8,000–9,000 | Moving jaws, multiple tails and joint loops |
+
+For multi-tailed or articulated designs, choose a tier by the number of moving parts and the silhouettes they need. Keep joint loops and facial contours. Reduce segments on broad, nearly straight sections first. Bake surface studs and fine markings. Check the outline from all six sides and test extreme poses.
+
 ## Guardian example palette
 
 These values describe the included Guardian only. For a different subject derive colors and materials from its own reference.
@@ -29,6 +43,6 @@ For an organic animal substitute its own back, flank, underside, horn and accent
 
 ## Scale and lighting
 
-The original is roughly 10 units tall. Ankle, knee, hip, chest light and lens centers are at 8%, 33%, 53%, 75% and 91% of height. Those numbers apply only to this biped. The central circular grille uses a 24-sided rim and three diagonal bars. Its 278 connected or nested components form one body mesh with 18,792 triangles. Choose a triangle count that fits the new brief.
+The original is roughly 10 units tall. Ankle, knee, hip, chest light and lens centers are at 8%, 33%, 53%, 75% and 91% of height. Those numbers apply only to this biped. The central circular grille uses a 24-sided rim and three diagonal bars. Its 278 connected or nested components form one body mesh with 18,792 triangles. To reproduce that original mesh with a plan, set `triangle_limit` to 18792. Use the table above for a new design.
 
 The baker uses 36 ambient rays and 12 soft directional samples per occupied texel. The studio uses a broad warm key, a cooler fill, amber and blue rim lights and a very soft bounce. Inspect the materials in neutral lighting too. Keep recesses legible under shadow. Check moving pieces for shadows that should have been dynamic.

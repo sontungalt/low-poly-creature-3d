@@ -24,6 +24,20 @@ full sheets folder. Preserve the original. Fix the model and recheck all
 views until it passes the technical checks and independent 8.5/10 review.
 ```
 
+## Triangle budgets
+
+New plans default to **9,000 triangles for the whole creature** in every mode. Pick the lowest count that preserves shape and motion. Set `triangle_limit` in the [plan](references/quality.md) for a smaller budget or an explicitly requested exception up to 20,000. The outline check reports the excess and the three largest parts before baking.
+
+| Creature complexity | Target triangles | Preserve first |
+| --- | ---: | --- |
+| Small pets | 2,000–4,000 | Eyes, ears and head shape |
+| Standard animals | 4,000–6,000 | Leg bends, paws and body profile |
+| Detailed creatures | 6,000–7,000 | Facial features and distinct markings |
+| Dragons and large bosses | 7,000–8,000 | Wing edges, horns and tail curves |
+| Highly detailed bosses | 8,000–9,000 | Moving jaws, multiple tails and joint loops |
+
+For a nine-tailed Kitsune with an opening jaw, use the top tier. Keep the mouth and tail tips intact, simplify broad stretches of fur and bake the studs into the texture. Compare all six views and test the open jaw and spread tails before accepting the reduction.
+
 ## What Claude gets
 
 ![Emberback production sheet with a volcanic hero, six views, relative scale, mesh study, exploded parts, materials, poses, effects and four action frames](references/production-example.png)

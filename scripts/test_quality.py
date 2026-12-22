@@ -82,6 +82,20 @@ class ReviewTests(unittest.TestCase):
         for change in (dict(studs=True), dict(glb=True), dict(actions=["Swim"]), dict(part_counts={"Gill":6})):
             self.assertTrue(geometry(clean(), {**PLAN, **change}))
 
+    def test_triangle_limits(self):
+        for limit, cap in ((None, 9000), (4000, 4000), (14000, 14000), (30000, 20000)):
+            plan = PLAN if limit is None else dict(PLAN, triangle_limit=limit)
+            with self.subTest(limit=limit):
+                self.assertFalse(geometry(dict(clean(), triangles=cap), plan))
+                failures = geometry(dict(clean(), triangles=cap + 1), plan)
+                self.assertEqual(failures, [f"{cap + 1} triangles exceed {cap} by 1"])
+                self.assertTrue(geometry(dict(clean(), triangles=0), plan))
+
+    def test_invalid_triangle_limits(self):
+        for limit in (True, 0, -1, 0.5, "9000", None):
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, "triangle_limit"):
+                validate(dict(PLAN, triangle_limit=limit))
+
     def test_medians_and_disagreement(self):
         review = ballots("a")
         review["reviews"][0]["scores"]["V1"] = 0
