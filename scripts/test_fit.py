@@ -118,6 +118,12 @@ class FitTests(unittest.TestCase):
         self.assertEqual(pin["at_point"], "Lid")
         self.assertGreater(pin["nearest_px"][1], 0)
 
+    def test_pin_finer_than_the_grid_tests_the_nearest_sample(self):
+        box("Glint", (0, 0, 1), (2, 1, 2), "ivory", None)
+        spec = {"box": [0, 0, 200, 200], "pins": [["Glint", 100, 100, .01], ["background", 5, 100, .01]], "anchor": [100, 200, 60]}
+        pins = compare(g, {}, {"front": spec}, self.out, 64)["front"]["pins"]
+        self.assertEqual([p["ok"] for p in pins], [True, True])
+
     def test_autoframe_and_bad_inputs(self):
         box("Fin", (3, 0, 1), (4, 1, 2), "ivory", None)
         spec = {"box": [10, 10, 210, 210]}

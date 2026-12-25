@@ -275,6 +275,16 @@ a.color_ramp.elements[1].color = (0.008, 0.019, 0.045, 1)
 def light(n, c, d, pow, size, col):
     c = Vector(c) * scale + origin
     d = Vector(d) * scale + origin
+    # A panel that cuts through the body lights one side of the cut only: slide it back, same brightness.
+    aim = (d - c).normalized()
+    near = min(aim.dot(v.co - c) for v in me.vertices)
+    if near < 0.3 * scale:
+        reach = (d - c).length
+        flat = Vector((aim.x, aim.y, 0))
+        c -= flat * ((0.3 * scale - near) / flat.length_squared)
+        pow *= ((d - c).length / reach) ** 2
+        aim = (d - c).normalized()
+        assert min(aim.dot(v.co - c) for v in me.vertices) > 0, f"{n} light still cuts the body"
     pow *= scale * scale
     size *= scale
     dta = bpy.data.lights.new(n, "AREA")
@@ -332,7 +342,11 @@ if clay:
 @contextlib.contextmanager
 def even_light(fill=False):
     """White review light without the display curve, so colors compare directly with the sheet.
-    fill adds the flat, shadowless light of a turnaround. The saved studio is restored."""
+    The sheen is off, since it greys every color. fill adds the flat, shadowless light of a turnaround.
+    The saved studio is restored."""
+    sheen = [n.inputs["Specular IOR Level"] for m in bpy.data.materials if m.use_nodes
+             for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"]
+    shine = [s.default_value for s in sheen]
     lamps = [(o.data, o.data.color.copy(), o.data.energy) for o in studio.objects if o.type == "LIGHT"]
     world = bg.inputs[0].default_value[:], bg.inputs[1].default_value
     settings = sc.view_settings
@@ -342,16 +356,20 @@ def even_light(fill=False):
         fl.hide_render = True
         settings.look = "None"
         settings.view_transform = "Standard"
+        for s in sheen:
+            s.default_value = 0
         for data, _, energy in lamps:
             data.color = (1, 1, 1)
-            data.energy = energy * (.16 if fill else .30)
+            data.energy = energy * (.07 if fill else .30)
         bg.inputs[0].default_value = (1, 1, 1, 1)
-        bg.inputs[1].default_value = .62 if fill else .45
+        bg.inputs[1].default_value = .88 if fill else .45
         for stop in a.color_ramp.elements:
             stop.color = (.72, .72, .72, 1)
         yield
     finally:
         settings.view_transform, settings.look, fl.hide_render = previous
+        for s, value in zip(sheen, shine):
+            s.default_value = value
         for data, color, energy in lamps:
             data.color, data.energy = color, energy
         bg.inputs[0].default_value, bg.inputs[1].default_value = world

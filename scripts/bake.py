@@ -119,8 +119,9 @@ def _bake(g, recipe, out, draft, cache, size, ss, hits):
 
     def atlasgen():
         a = xatlas.Atlas()
-        sc = v.copy()
-        for num, (name, j, n, ii, nf) in enumerate(g["components"]):
+        parts, split, num = [], np.empty_like(face), 0
+        mats = np.asarray(g["mats"])
+        for name, j, n, ii, nf in g["components"]:
             k = 1.0
             if name in [
                 "Rivet",
@@ -136,12 +137,14 @@ def _bake(g, recipe, out, draft, cache, size, ss, hits):
             if name in ["Shoulder joint", "Gasket", "Hip socket"]:
                 k = 0.65
             k = recipe.get("UV_WEIGHT", {}).get(name, k)
-            sc[j : j + n] = (
-                (sc[j : j + n] - sc[j]) * k
-                + sc[j]
-                + np.array([num % 7, num // 7 % 7, num // 49], dtype="f") * 9.0
-            )
-        a.add_mesh(sc * 8.0, face)
+            # Each colour gets its own charts, so a colour border is a model edge and not a row of stepped pixels.
+            for mat in dict.fromkeys(mats[ii : ii + nf]):
+                rows = ii + np.flatnonzero(mats[ii : ii + nf] == mat)
+                split[rows] = face[rows] - j + sum(map(len, parts))
+                grid = np.array([num % 7, num // 7 % 7, num // 49], dtype="f") * 9.0
+                parts.append((v[j : j + n] - v[j]) * np.float32(k) + v[j] + grid)
+                num += 1
+        a.add_mesh(np.concatenate(parts).astype("f") * 8.0, split)
         opts = xatlas.PackOptions()
         opts.padding = 4 * ss
         opts.resolution = N
@@ -153,7 +156,7 @@ def _bake(g, recipe, out, draft, cache, size, ss, hits):
         a.generate(chart_options=chart, pack_options=opts)
         ix, F, uv = a[0]
         print("charts", a.chart_count, a.width, a.height, a.utilization, len(ix), len(F), flush=True)
-        if not (ix[F] == face).all() or not np.isfinite(uv).all():
+        if not (ix[F] == split).all() or not np.isfinite(uv).all():
             raise ValueError("Invalid atlas mapping")
         report["charts"] = int(a.chart_count)
         return uv[F].copy()

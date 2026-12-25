@@ -155,7 +155,7 @@ This example uses full image pixels from the top left, with x right and y down.
 {"front":{"box":[70,8,640,465],"pins":[["Eye.L",460,91,4],["Grip.L|Finger.L",567,233,7],["background",375,458,4]]}}
 ```
 
-Use tight `[left,top,right,bottom]` bounds including props. Each pin is `[recipe group,x,y,radius]`. Use exact group names, separate valid alternatives with `|` and reserve `background` for gaps. Adapt names to an existing recipe in a working copy. Check upper and lower iris, pupil, mouth, visible fingers, prop and feet where relevant. Use `front`, `side` (camera +X), `opposite` (−X), `back`, `top` or `bottom` (nose down). For wide plan views with nose left use `top_left` and `bottom_left`. For calibrated views add `"anchor":[originX,originY,pixelsPerModelUnit]` inside the view. Otherwise the tool centers the whole subject and fits its longest projected span uniformly.
+Use tight `[left,top,right,bottom]` bounds including props. Each pin is `[recipe group,x,y,radius]`. Use exact group names, separate valid alternatives with `|` and reserve `background` for gaps. Adapt names to an existing recipe in a working copy. Check upper and lower iris, pupil, mouth, visible fingers, prop and feet where relevant. Use `front`, `side` (camera +X), `opposite` (−X), `back`, `top` or `bottom` (nose down). For wide plan views with nose left use `top_left` and `bottom_left`. For calibrated views add `"anchor":[originX,originY,pixelsPerModelUnit]` inside the view. Codex sheets give pixels per reference height, so divide that third number by the recipe's units per reference height before `prepare.py`. Otherwise the tool centers the whole subject and fits its longest projected span uniformly.
 
 
 ## Build the figure
