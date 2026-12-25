@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import creature
-from draft import look_up
+from draft import look_up, seen, touch, under
 from shapes import bone, g
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -112,10 +112,56 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(found.tolist(), [1, 1, 0])
 
     def test_back_faces_use_the_back_view_where_it_shows_them(self):
-        index = dict(side=np.array([[0], [0]]), back=np.array([[1, -1]]))        # -1 is hidden behind another part.
+        index = {"side": np.array([[0], [0]]), "back map": np.array([[1, -1]])}        # -1 is hidden behind another part.
         points = np.array([[.2, 1, .5], [.8, 1, .5]])
         found = look_up(index, 2, [(0, 1)]*3, points, np.array([[0, 1., 0]]*2))
         self.assertEqual(found.tolist(), [1, 0])
+
+    def test_joint_and_nails_come_from_the_drawings(self):
+        with TemporaryDirectory() as folder:
+            root, k = Path(folder), 100
+            image = Image.new("RGB", (400, 400), "white")
+            draw = ImageDraw.Draw(image)
+            views = dict(front=dict(box=[0, 0, 200, 200], anchor=[100, 150, k]), side=dict(box=[200, 0, 400, 200], anchor=[300, 150, k]),
+                         top=dict(box=[0, 200, 200, 400], anchor=[100, 300, k]), bottom=dict(box=[200, 200, 400, 400], anchor=[300, 300, k]))
+            # A plate at y -.1 to 0 behind a head at y -.4 to -.1, x -.2 to .2 and z .3 to .7.
+            for plate, solid in (([50, 50, 149, 129], [80, 80, 119, 119]), ([290, 50, 299, 129], [260, 80, 289, 119]),
+                                 ([50, 300, 149, 309], [80, 310, 119, 339])):
+                draw.rectangle(plate, fill="#0000FF")
+                draw.rectangle(solid, fill="#00FF00")
+            for x, y in ((.3, -.2), (.2, -.3), (-.3, -.2)):       # The bottom view has the animal's left on the left.
+                draw.ellipse([300-k*x-4, 300-k*y-4, 300-k*x+4, 300-k*y+4], fill="#FF0000")
+            image.save(root/"parts.png")
+            parts = dict(image="parts.png", regions={n: dict(color=c) for n, c in dict(frill="#0000FF", head="#00FF00", nails="#FF0000").items()})
+            joint = np.array(touch(parts, views, "frill", "head", root))
+            self.assertGreater(len(joint), 10)
+            self.assertTrue(np.allclose(joint[:, 2], -.1, atol=.02))
+            self.assertTrue(np.all(np.isclose(joint[:, 0], .2, atol=.02) | np.isclose(joint[:, 1], .7, atol=.02)))
+            spots = under(parts, views, "nails", [(.1, .4), (-.4, -.1), (0, .1)], root)
+            self.assertTrue(np.allclose(spots, [(.3, -.2), (.2, -.3)], atol=.02), spots)
+
+    def test_front_map_reaches_a_little_under_the_neighbor(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            image = Image.new("RGB", (100, 100), "white")
+            draw = ImageDraw.Draw(image)
+            draw.rectangle([0, 0, 99, 49], fill="#0000FF")
+            draw.rectangle([0, 50, 99, 99], fill="#FFFF00")
+            draw.rectangle([60, 0, 99, 99], fill="#FF0000")      # A leg hides the animal's left.
+            image.save(root/"parts.png")
+            parts = dict(image="parts.png", regions=dict(body=dict(color="#0000FF"), belly=dict(color="#FFFF00")))
+            views = {v: dict(anchor=[50, 100, 100]) for v in ("front", "back")}
+            box = [(-.5, .5), (0, 1), (0, 1)]
+            front, back = (seen(parts, views, ["body", "belly"], box, root, v) for v in ("front", "back"))
+            self.assertEqual((front[150, 20], front[50, 20], front[150, 125], front[150, 180]), (0, 1, 0, -1))
+            np.testing.assert_array_equal(back[:, 10:190], front[:, ::-1][:, 10:190])
+
+    def test_eye_stays_clear_of_large_faces(self):
+        bone("Root", (0, 0, 0), (0, 0, 1))
+        creature.sections("Skull", [(z, -1, 1, -1, 1) for z in (0, 1.1, 2)], "hide", "Root", n=8)      # No corner near the eye.
+        creature.eye("L", (0, -.8, 1), 0, .6, .6, "Root", seat="Skull")
+        for x, z in ((0, 0), (.2, 0), (-.2, 0), (0, .2), (0, -.2)):
+            self.assertGreater(creature.surface("Skull", (x, 0, 1+z), (0, -1, 0))[1], -.8, (x, z))
 
     def test_shape_helpers(self):
         bone("Root", (0, 0, 0), (0, 0, 1))

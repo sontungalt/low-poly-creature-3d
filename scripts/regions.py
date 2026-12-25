@@ -81,6 +81,28 @@ def check_map(parts, views, root):
     return overlaps, failures
 
 
+def crown(parts, views, root):
+    """Problems where LEFT and TOP cannot show the same object. Nothing hides the highest parts from above, so a color
+    that fills the top of LEFT at some length must appear in TOP at that length, inside the width FRONT shows that high."""
+    if not {"front", "side", "top"} <= set(views):
+        return []
+    front, side, top = (reference(parts, views[v], root)[0] for v in ("front", "side", "top"))
+    front, side, top = (m[np.ix_((m >= 0).any(1), (m >= 0).any(0))] for m in (front, side, top))
+    high = [m[:max(3, round(.04*len(m)))] for m in (front, side)]
+    across = np.flatnonzero((high[0] >= 0).any(0))/front.shape[1]*top.shape[1]
+    reach = max(abs(across-top.shape[1]/2))+1
+    middle = top[:, max(0, round(top.shape[1]/2-reach)):round(top.shape[1]/2+reach)+1]
+    slack, found = max(1, round(.01*len(top))), {}
+    for column in np.flatnonzero((high[1] >= 0).any(0)):
+        shown = np.unique(high[1][:, column][high[1][:, column] >= 0])
+        if len(shown) == 1:         # The nose points left in LEFT and down in TOP.
+            row = round((1-(column+.5)/side.shape[1])*len(top))
+            found.setdefault(shown[0], []).append((middle[max(0, row-slack):row+slack+1] == shown[0]).any())
+    return [f"side and top disagree: {list(parts['regions'])[region]} is the highest part in side, but top does not show it "
+            f"over {1-np.mean(rows):.0%} of that length. Redraw one from the other"
+            for region, rows in found.items() if len(rows) >= .03*side.shape[1] and np.mean(rows) < .75]
+
+
 def assign(groups, mats, regions):
     """Region per face. Later regions win. Names ignore a trailing .L or .R."""
     plain = np.array([re.sub(r"\.[LR]$", "", name) for name in groups])

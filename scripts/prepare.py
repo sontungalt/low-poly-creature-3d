@@ -84,7 +84,7 @@ def prepare(fit, brief, out, image=None, background=None):
             raise ValueError("Redraw the part map. " + "; ".join(problems))
         plan["parts"]["image"] = os.path.relpath(fit.parent / parts["image"], out)
     apart, placed = fit.parent / "exploded.json", {}
-    clashes = conflicts(masks)
+    clashes = conflicts(masks) + (regions.crown(parts, sources, fit.parent) if parts else [])
     if apart.is_file():
         diagram = read(apart)
         clashes += exploded.conflicts(diagram, fit.parent)

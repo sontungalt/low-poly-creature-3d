@@ -34,10 +34,10 @@ def unit(a):
     return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
 
 
-def square_studs(u, v, pitch, *, fill=0.48, contrast=0.14, inset=False):
-    """Signed color relief in surface coordinates, with +v up and +u right."""
-    if not (np.isfinite(pitch) and pitch > 0 and 0 < fill < 1 and 0 <= contrast <= 0.5):
-        raise ValueError("Choose a positive pitch, fill in (0, 1) and contrast in [0, 0.5]")
+def square_studs(u, v, pitch, *, fill=0.48, contrast=0.14, lift=0, inset=False):
+    """Signed color relief in surface coordinates, with +v up and +u right. lift brightens the flat top of each stud."""
+    if not (np.isfinite(pitch) and pitch > 0 and 0 < fill < 1 and 0 <= min(contrast, lift) and contrast + lift <= 0.5):
+        raise ValueError("Choose a positive pitch, fill in (0, 1) and contrast plus lift in [0, 0.5]")
     x = (np.asarray(u, dtype="f") / pitch + 0.5) % 1.0 - 0.5
     y = (np.asarray(v, dtype="f") / pitch + 0.5) % 1.0 - 0.5
     ax, ay = np.abs(x), np.abs(y)
@@ -49,7 +49,7 @@ def square_studs(u, v, pitch, *, fill=0.48, contrast=0.14, inset=False):
     # Blend at the diagonal so equivalent corners on adjacent repeats shade alike.
     side = np.clip(0.5 + (ax - ay) / (0.6 * bevel), 0, 1)
     light = (1 - side) * np.sign(y) - 0.8 * side * np.sign(x)
-    return (-contrast if inset else contrast) * light * band
+    return (-1 if inset else 1) * (contrast * light * band + lift * np.clip((radius - edge) / bevel * 4, 0, 1))
 
 
 def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
@@ -67,7 +67,7 @@ def bake(g, recipe, out, draft, *, cache=None, size=None, hits=None):
     source = Path(recipe["__file__"]).resolve(strict=True)
     files = [source, *(source.parent / p for p in inputs)]
     settings = {k: recipe[k] for k in ("UV_WEIGHT", "PALETTE", "EMISSION", "MARKING",
-                "MARKING_COLOR", "MARKING_METAL", "HALO_COLOR", "GLOWS", "CAST", "S") if k in recipe}
+                "MARKING_COLOR", "MARKING_METAL", "HALO_COLOR", "GLOWS", "CAST", "CONTACT", "S") if k in recipe}
     token = key(Path(__file__), Path(__file__).with_name("shapes.py"),
                 [version(p) for p in ("numpy", "xatlas", "embreex", "scipy", "Pillow")],
                 draft, size, ss, inputs, *files, settings, np.asarray(g["verts"], "f"),
@@ -303,13 +303,14 @@ def _bake(g, recipe, out, draft, cache, size, ss, hits):
     rgb[stripes] = list(bytes.fromhex(paint))
     metal[stripes] = paint_metal
     M = mat("ivory", "porcelain")
-    scuff = (M | stripes) & (worn > 1.88) & (dust > 0.19)
+    grit = recipe.get("GRAIN", 1)     # 0 keeps every plane one clean tone
+    scuff = (M | stripes) & (worn > 1.88) & (dust > 0.19) & (grit > 0)
     if any(key in recipe for key in ("MARKING", "MARKING_COLOR", "MARKING_METAL")):
         scuff &= ~stripes
     rgb[scuff] = [153, 102, 55]
-    rough += 0.023 * cloud + 0.054 * pit + 0.019 * grain + 0.047 * dust
-    rgb *= (1 + 0.028 * cloud + 0.024 * grain + 0.023 * dust + 0.009 * pit + 0.018 * wave)[:, None]
-    shadow = np.clip((1 - 0.60 * ao**1.32) * (1 - recipe.get("CAST", 0.216) * cast), 0.272, 1.0)
+    rough += grit * (0.023 * cloud + 0.054 * pit + 0.019 * grain + 0.047 * dust)
+    rgb *= (1 + grit * (0.028 * cloud + 0.024 * grain + 0.023 * dust + 0.009 * pit + 0.018 * wave))[:, None]
+    shadow = np.clip((1 - recipe.get("CONTACT", 0.60) * ao**1.32) * (1 - recipe.get("CAST", 0.216) * cast), 0.272, 1.0)
     shadow *= 0.975 + 0.040 * n[:, 2] + 0.038 * (z / 10)
     # Recipes with explicit emitters own the full set, including an empty set.
     # Otherwise retain the original Guardian lighting for existing designs.

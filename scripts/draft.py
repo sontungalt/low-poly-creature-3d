@@ -5,11 +5,12 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import binary_erosion, distance_transform_edt, label, uniform_filter
+from scipy.ndimage import binary_erosion, distance_transform_edt, label, map_coordinates, uniform_filter
 from scipy.optimize import least_squares, minimize
 from scipy.spatial import ConvexHull
 
 from exploded import MATCH, drawing, place
+from regions import crown
 
 AXES = {"front": ("z", "x"), "side": ("z", "y"), "top": ("y", "x")}   # rows and columns, both ascending after a flip
 EYES = {"Eye", "Iris", "Pupil"}
@@ -123,8 +124,42 @@ def carve(masks, box, rows, n):
     return points
 
 
-def plate(masks, box, index=None, count=41):
-    """fan() hub, spokes and thickness for a thin curved part."""
+def touch(parts, views, plate, solid, root):
+    """(x, z, y) where a plate meets the solid part in front of it. Front gives x and z, side and top give y."""
+    if not {"front", "side", "top"} <= set(views):
+        return []
+    with Image.open(root/parts["image"]) as source:
+        picture = np.asarray(source.convert("RGB"), int)
+    near, far = (abs(picture-list(bytes.fromhex(parts["regions"][n]["color"][1:]))).max(-1) < 60 for n in (solid, plate))
+
+    def edge(view, flip):
+        """Where the solid gives way to the plate, per row, or per column when flipped."""
+        left, top, right, bottom = views[view]["box"]
+        x0, y0, scale = views[view]["anchor"]
+        a, b = (m[top:bottom, left:right] for m in (near, far))
+        a, b = (m.T[:, ::-1] if flip else m for m in (a, b))        # Columns run up from the nose end.
+        found = []
+        for i in np.flatnonzero(a.any(1)):
+            j = np.flatnonzero(a[i])[-1]
+            if j+4 < a.shape[1] and b[i, j+4]:
+                found.append(((i+.5+left-x0)/scale, (bottom-top-j-.5+top-y0)/-scale) if flip
+                             else ((y0-top-i-.5)/scale, (j+.5+left-x0)/scale))
+        return np.array(sorted(found)).reshape(-1, 2)
+
+    side, top = edge("side", False), edge("top", True)
+    if not len(side) or not len(top):
+        return []
+    # Rows trace the sides of the solid and columns its flat top.
+    front = [(x, z) for z, x in edge("front", False)[::4]] + [tuple(q) for q in edge("front", True)[::4]]
+    return [(x, z, max(np.interp(z, *side.T), np.interp(x, *top.T) if abs(x) < top[:, 0].max() else -np.inf)) for x, z in front]
+
+
+def plate(masks, box, index=None, rim=0, count=41, seat=()):
+    """fan() hub, spokes and thickness for a thin curved part, and what is wrong if no plate fits the drawings.
+
+    index is drawn(), with 0 on the plate and 1 on a rim of the given width. Their border shows how thick the rim is.
+    seat is touch(), the drawn line where the plate meets the part in front of it.
+    """
     mask, (x0, x1), (z0, z1) = masks["front"], box[0], box[2]
     height, width = mask.shape
     lowest = np.flatnonzero(mask[:, width//2-2:width//2+3].any(1))[0]
@@ -139,7 +174,9 @@ def plate(masks, box, index=None, count=41):
         hit[inside] = mask[i[inside], j[inside]]
         if hit.any() and r[hit][-1] > r[hit][0]:
             spokes.append([degrees, r[hit][0], r[hit][-1]])
-    spokes = np.array(spokes)
+    spokes = {round(row[0], 1): row for row in spokes}
+    spokes = np.array([np.mean([row, [a, *spokes[round(180-a, 1)][1:]]], axis=0)       # The same on both sides.
+                       for a, row in spokes.items() if round(180-a, 1) in spokes])
     outer, last = spokes[:, 2], len(spokes)-1
     # Keep scallop tips and valleys, then split the widest gaps.
     keep = {0, last} | {i for i in range(2, last-1) if outer[i] in (outer[i-2:i+3].max(), outer[i-2:i+3].min())}
@@ -148,56 +185,80 @@ def plate(masks, box, index=None, count=41):
         gap, start = max((b-a, a) for a, b in zip(order, order[1:]))
         if gap < 2:
             break
-        keep.add(start+gap//2)
-    # Straight spokes: fit the depth of both ends and the thickness to the side and top drawings.
-    z, x = np.meshgrid(z0+(z1-z0)*(np.arange(60)+.5)/60, x0+(x1-x0)*(np.arange(80)+.5)/80, indexing="ij")
-    solid = mask[((np.arange(60)+.5)/60*height).astype(int)][:, ((np.arange(80)+.5)/80*width).astype(int)]
-    degrees = (np.degrees(np.arctan2(z-hub[1], x))+85) % 360-85
-    near, far = (np.interp(degrees, spokes[:, 0], spokes[:, k]) for k in (1, 2))
-    along = np.clip((np.hypot(x, z-hub[1])-near)/(far-near), 0, 1)
-
-    def ends(degrees):      # Weights of 4 inner and 10 outer depths, the same on both sides of the animal.
-        turn = abs(90-np.asarray(degrees, float))/175
-        return [np.stack([np.interp(turn, np.linspace(0, 1, n), row) for row in np.eye(n)], axis=-1) for n in (4, 10)]
-
-    inner_end, outer_end = ends(degrees)
-    terms = np.concatenate([inner_end*(1-along)[..., None], outer_end*along[..., None]], axis=-1)
-    index = index or {v: np.zeros(m.shape, int) for v, m in masks.items()}
-    inner = index["front"][((np.arange(60)+.5)/60*height).astype(int)][:, ((np.arange(80)+.5)/80*width).astype(int)] == 0
-    lines = []      # (points, front edge, rear edge, view, is the rim)
-    for view, across, count in ((0, "z", 60), (1, "x", 80)):
-        name = ("side", "top")[view]
-        field = {name: masks[name] & (index[name] == 0)}
-        for k in range(count):
-            row, weights = (solid[k], terms[k]) if across == "z" else (solid[:, k], terms[:, k])
-            within = row & (inner[k] if across == "z" else inner[:, k])
-            edge, border = span(masks, box, across, "y", (k+.5)/count), span(field, box, across, "y", (k+.5)/count)
-            if row.any() and edge:
-                lines.append((weights[row], *edge, view, True))
-            if within.any() and border and index["front"].any():
-                lines.append((weights[within], *border, view, False))
-
-    def edges_of(v):
-        for points, front, rear, _, rim in lines:
-            y = points @ v[:14]
-            yield y.min(), y.max()+rim*max(.02, v[14]), front, rear
-
-    def outside(v):     # Mismatch in the worst of the side and top drawings, plate and rim.
-        both, every = np.zeros((2, 2)), np.zeros((2, 2))
-        for (_, _, _, view, rim), (low, high, front, rear) in zip(lines, edges_of(v)):
-            both[view, int(rim)] += max(0, min(high, rear)-max(low, front))
-            every[view, int(rim)] += max(high, rear)-min(low, front)
-        share = (both/np.maximum(every, 1e-9))[every > 0]
-        return 1-share.min()-.2*share.mean()
-
-    guess = least_squares(lambda v: [e for low, high, front, rear in edges_of(v) for e in (low-front, high-rear)]
-                          + list(.05*np.diff(v[:4]))+list(.05*np.diff(v[4:14])),        # Undrawn ends follow their neighbors.
-                          [box[1][0]]*4+[np.mean(box[1])]*10+[.05], loss="soft_l1", f_scale=.02).x
-    fit = minimize(outside, guess, method="Powell", options=dict(maxfev=5000)).x
+        keep |= {start+gap//2, last-start-gap//2}
     kept = spokes[sorted(keep)]
-    thick = max(.02, fit[14])
-    y0, y1 = (np.minimum(w @ v, box[1][1]-thick) for w, v in zip(ends(kept[:, 0]), (fit[:4], fit[4:14])))
-    return hub, np.column_stack([kept, y0, y1]), thick
+    # Straight spokes: fit both end depths and the thickness to the side and top drawings, equal on both sides.
+    turn, knots = abs(90-kept[:, 0]), np.linspace(0, abs(90-kept[:, 0]).max(), 15)
+    fine, q = np.linspace(*kept[[0, -1], 0], 161), np.linspace(0, 1, 25)
+
+    def share(at, points):
+        return np.stack([np.interp(at, points, row) for row in np.eye(len(points))], axis=-1)
+
+    seats = np.linspace(0, knots[-1], 7)
+    m = len(seats)
+    inner, outer = share(abs(90-fine), seats), share(abs(90-fine), knots)
+    terms = np.concatenate([inner[:, None]*(1-q)[:, None], outer[:, None]*q[:, None]], axis=-1).reshape(-1, m+len(knots))
+    near, far = (np.interp(fine, kept[:, 0], kept[:, k])[:, None] for k in (1, 2))
+    r = near+(far-near)*q
+    places = {"z": (hub[1]+r*np.sin(np.radians(fine))[:, None]).ravel(), "x": (r*np.cos(np.radians(fine))[:, None]).ravel()}
+    inside = (r <= far-rim).ravel()
+    lines, borders = [], []     # (view, plate terms crossed by the line, drawn front edge, drawn rear edge)
+    for view, across in (("side", "z"), ("top", "x")):
+        if view not in masks:
+            continue
+        low, high = box["xyz".index(across)]
+        for k in range(48):
+            hit = abs(places[across]-low-(high-low)*(k+.5)/48) <= (high-low)/96
+            edge = span({view: masks[view]}, box, across, "y", (k+.5)/48)
+            if edge and hit.sum() > 3:
+                lines.append((view, terms[hit], *edge))
+            edge = rim and span({view: masks[view] & (index[view] == 0)}, box, across, "y", (k+.5)/48)
+            if edge and (hit & inside).sum() > 3:
+                borders.append((view, terms[hit & inside], *edge))
+    # Each drawn edge is the first (-1) or last (1) depth on its line, plus the thickness on the rear outline.
+    goals = [(line[1], sign, line[column], thick)
+             for group, ends in ((lines, ((-1, 2, 0), (1, 3, 1))), (borders, ((1, 3, 0),)))
+             for line in group for sign, column, thick in ends]
+    for x, z, y in seat:
+        a, r = np.degrees(np.arctan2(z-hub[1], x-hub[0])), np.hypot(x-hub[0], z-hub[1])
+        low, high = (np.interp(a, kept[:, 0], kept[:, k]) for k in (1, 2))
+        part = np.clip((r-low)/(high-low), 0, 1)
+        goals.append((np.r_[(1-part)*share(abs(90-a), seats), part*share(abs(90-a), knots)][None], 1, y, 0))
+    n, floor = terms.shape[1], box[1][0]
+
+    def reach(v, part, sign):       # Depth and row of the outermost point of a line.
+        y = np.maximum(part @ v[:n], floor)
+        k = int((sign*y).argmax())
+        return y[k], part[k]*(y[k] > floor)
+
+    def fit(ends, stiff):       # ends: outer depth at the middle and the sides, as a share of the box.
+        smooth = np.concatenate([.3*np.diff(np.eye(n+1)[:m], axis=0), stiff*np.diff(np.eye(n+1)[m:n], 2, axis=0)])
+
+        def error(v):
+            return np.r_[[reach(v, part, sign)[0]+thick*v[n]-value for part, sign, value, thick in goals], smooth @ v]
+
+        def slope(v):
+            return np.vstack([[np.r_[reach(v, part, sign)[1], thick] for part, sign, _, thick in goals], smooth])
+
+        size = np.ptp(box[1])
+        v = least_squares(error, np.r_[[floor]*m, floor+size*np.interp(knots, knots[[0, -1]], ends), .15*size],
+                          slope, loss="soft_l1", f_scale=.02, max_nfev=40,
+                          bounds=(np.r_[[floor-.26*size]*m, [floor-size]*(n-m), .02],      # No view shows the inner end.
+                                  np.r_[[floor+.15*size]*m, [box[1][1]]*(n-m), .2*size+.021])).x
+        match = {}
+        for view, part, front, rear in lines:
+            both, every = match.get(view, (0, 0))
+            low, high = reach(v, part, -1)[0], reach(v, part, 1)[0]+v[n]
+            match[view] = both+max(0, min(high, rear)-max(low, front)), every+max(high, rear)-min(low, front)
+        return {view: float(both/every) for view, (both, every) in match.items()}, v
+
+    # The fit has many local optima, so start from several shapes and keep the one whose worse view matches best.
+    match, v = max((fit(ends, stiff) for ends in ([.1, .6], [.3, .8], [.5, .3], [.6, .6]) for stiff in (.12, .3, .6)),
+                   key=lambda found: min(found[0].values()))
+    problem = None
+    if min(match.values()) < .85:       # Below this no repair closes the gap. Above it the part check decides.
+        problem = "no single shape found for " + " and ".join(f"{view} ({m:.2f})" for view, m in match.items())
+    return hub, np.column_stack([kept, share(turn, seats) @ v[:m], share(turn, knots) @ v[m:n]]), float(v[n]), problem
 
 
 def swatches(parts, views, root):
@@ -236,27 +297,34 @@ def drawn(row, shown, colors, masks, pictures):
     table = hue([colors[r] for r in shown])
     out = {}
     for view, picture in pictures.items():
+        grain = max(5, round(.03*min(picture.shape[:2])))       # Evens out borders that studs and shading make ragged.
         index = np.linalg.norm(hue(picture)[:, :, None]-table, axis=-1).argmin(-1)
-        index = np.argmax([uniform_filter((index == i).astype(float), 5) for i in range(len(shown))], axis=0)
+        index = np.argmax([uniform_filter((index == i).astype(float), grain) for i in range(len(shown))], axis=0)
         # Blended edge pixels look like another color, so read a little inside the outline.
         inside = binary_erosion(masks[view], iterations=max(2, round(.02*min(index.shape))))
         out[view] = index[tuple(distance_transform_edt(~inside, return_distances=False, return_indices=True))]
     return out
 
 
-def behind(parts, views, shown, box, root, size=200):
-    """Like drawn(), but from the six-view color map, for the back that the exploded drawings leave out."""
+def seen(parts, views, shown, box, root, view, size=200):
+    """Like drawn(), but from the front or back of the six-view color map, with -1 where another part hides the spot.
+    The exploded drawings leave out the back, and their front may show the far end of a long part."""
     with Image.open(root/parts["image"]) as source:
         picture = np.asarray(source.convert("RGB"), int)
-    x0, y0, scale = views["back"]["anchor"]
+    x0, y0, scale = views[view]["anchor"]
+    flip = -1 if view == "back" else 1          # From behind, the animal's left is on the left.
     x, z = (low+(high-low)*(np.arange(size)+.5)/size for low, high in (box[0], box[2]))
     rows, columns = (np.clip(np.round(v).astype(int), 0, n-1)
-                     for v, n in zip((y0-z*scale, x0-x*scale), picture.shape))        # The animal's left is on the left.
+                     for v, n in zip((y0-z*scale, x0+flip*x*scale), picture.shape))
     sample = picture[rows][:, columns]
     out = np.full((size, size), -1)
     for i, name in enumerate(shown):
         out[abs(sample-list(bytes.fromhex(parts["regions"][name]["color"][1:]))).max(-1) < 60] = i
-    return out
+    if (out < 0).all():
+        return out
+    # Reach a little under the neighbors, since the built part never ends exactly where they start.
+    away, near = distance_transform_edt(out < 0, return_indices=True)
+    return np.where(away <= .08*size, out[tuple(near)], -1)
 
 
 def look_up(index, count, box, points, normals):
@@ -266,22 +334,37 @@ def look_up(index, count, box, points, normals):
     points[right, 0] *= -1
     normals[right, 0] *= -1
     votes = np.zeros((len(points), count))
-    weight = dict(front=np.maximum(-normals[:, 1], 0), back=np.maximum(normals[:, 1], 0), side=abs(normals[:, 0])+.05, top=np.maximum(normals[:, 2], 0))
+    ahead, behind = np.maximum(-normals[:, 1], 0), np.maximum(normals[:, 1], 0)
+    weight = {"front": ahead, "front map": 2*ahead, "back map": 2*behind}
+    weight |= dict(side=abs(normals[:, 0])+.15, top=np.maximum(normals[:, 2], 0))
     for view, area in index.items():
         at = []
         for axis, size in zip(AXES.get(view, "zx"), area.shape):
             low, high = box["xyz".index(axis)]
-            at.append(np.clip((points[:, "xyz".index(axis)]-low)/(high-low)*size, 0, size-1).astype(int))
-        known = weight[view]**2*(area[tuple(at)] >= 0)      # -1 is hidden behind another part.
+            at.append(np.clip((points[:, "xyz".index(axis)]-low)/(high-low)*size-.5, 0, size-1))
+        read = lambda values: map_coordinates(values.astype(float), at, order=1)
+        shown = area >= 0       # -1 is hidden behind another part. Fade toward it, so no border breaks there.
+        known = weight[view]**2*(1 if shown.all() else read(np.minimum(distance_transform_edt(shown)/(.06*area.shape[0]), 1)))
         # Distance to each border, not just inside or outside, so borders join smoothly where two drawings disagree.
         for region in range(count):
             inside = area == region
             if inside.any():
-                depth = distance_transform_edt(inside)-distance_transform_edt(~inside)
-                votes[:, region] += known*depth[tuple(at)]/area.shape[0]
+                depth = distance_transform_edt(inside)-distance_transform_edt(~inside) if not inside.all() else np.full(area.shape, area.shape[0])
+                votes[:, region] += known*read(depth)/area.shape[0]
             else:
                 votes[:, region] -= known
     return votes.argmax(1)
+
+
+def outward(points, box):
+    """Smooth directions for choosing between drawings, so a color border does not jump from face to face."""
+    low, high = np.array(box, float).T
+    points = points.copy()
+    side = np.where(points[:, 0] < 0, -1, 1) if low[0] > 0 else 1        # Boxes of paired parts are the left one.
+    points[:, 0] *= side
+    smooth = (points-(low+high)/2)/((high-low)/2)**2
+    smooth[:, 0] *= side
+    return smooth/np.maximum(np.linalg.norm(smooth, axis=1, keepdims=True), 1e-9)
 
 
 def dress(sheets, scale, boxes):
@@ -294,8 +377,6 @@ def dress(sheets, scale, boxes):
     spec, parts, views = (read(root, n) for n in ("exploded.json", "parts.json", "fit.json"))
     colors = swatches(parts, views, root)
     corners = (np.asarray(g["verts"])/scale)[np.asarray(g["faces"])]
-    normals = np.cross(corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0])
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     names, jobs = np.asarray(g["groups"]), []
     for part, box in boxes.items():
         row = spec["parts"][part]
@@ -306,11 +387,13 @@ def dress(sheets, scale, boxes):
             continue
         main = [row["match"][0]+side for side in ("", ".L", ".R")]
         index = drawn(row, shown, colors, *upright(spec, part, root))
-        if "anchor" in views.get("back", {}):
-            index["back"] = behind(parts, views, shown, box, root)
+        for view in ("front", "back"):
+            if "anchor" in views.get(view, {}):
+                index[view+" map"] = seen(parts, views, shown, box, root, view)
         own = np.flatnonzero(np.isin(names, main))
         materials = list(shown.values())
-        for n, i in zip(own, look_up(index, len(shown), box, corners[own].mean(1), normals[own])):
+        middle = corners[own].mean(1)
+        for n, i in zip(own, look_up(index, len(shown), box, middle, outward(middle, box))):
             g["mats"][n] = materials[i]
         jobs.append((main, materials, index, box))
 
@@ -320,7 +403,8 @@ def dress(sheets, scale, boxes):
             for old in materials:
                 own = np.flatnonzero(ctx["tag"](*main) & ctx["mat"](old))
                 if len(own):
-                    want = look_up(index, len(materials), box, ctx["P"][own].astype(float), ctx["fn"][own].astype(float))
+                    P = ctx["P"][own].astype(float)
+                    want = look_up(index, len(materials), box, P, outward(P, box))
                     ctx["rgb"][own] *= np.array([palette[m]/np.maximum(palette[old], 1) for m in materials])[want]
 
     return paint
@@ -345,6 +429,24 @@ def beads(index, wanted, box, view="front"):
     return out
 
 
+def under(parts, views, region, box, root):
+    """(x, y) of small solids such as nails from the bottom view, which shows them all. Outermost first."""
+    spec = views.get("bottom", {})
+    if "anchor" not in spec:
+        return []
+    (left, top, right, bottom), (x0, y0, scale) = spec["box"], spec["anchor"]
+    with Image.open(root/parts["image"]) as source:
+        picture = np.asarray(source.convert("RGB").crop(spec["box"]), int)
+    pieces, count = label(abs(picture-list(bytes.fromhex(parts["regions"][region]["color"][1:]))).max(-1) < 60)
+    spots = []
+    for i in range(1, count+1):
+        rows, columns = np.nonzero(pieces == i)
+        x, y = (x0-left-columns.mean()-.5)/scale, (rows.mean()+.5+top-y0)/-scale       # The animal's left is on the left.
+        if len(rows) > .0003*scale**2 and all(low-.03 < v < high+.03 for v, (low, high) in zip((x, y), box)):
+            spots.append((x, y))
+    return sorted(spots, reverse=True)
+
+
 def listing(rows):
     text = [", ".join(f"{v:.3f}".rstrip("0").rstrip(".") for v in row) for row in rows]
     return "[" + ",\n    ".join(f"({row})" for row in text) + "]"
@@ -358,6 +460,7 @@ def write(sheets, name, studs=None):
         if "anchor" not in views.get(view, {}):
             raise ValueError(f"fit.json needs an anchor [originX, originY, pixels per height] for the {view} view")
     boxes, misfits = measure(spec, parts, views, root)
+    misfits += crown(parts, views, root)
     corners = np.array(list(boxes.values()))
     scale = round(10/float((corners[:, :, 1].max(0)-corners[:, :, 0].min(0)).max()), 2)
     center = {n: np.mean(box, axis=1) for n, box in boxes.items()}
@@ -383,7 +486,7 @@ def write(sheets, name, studs=None):
         box, main, c = np.array(boxes[part]), group[part], center[part]
         size = np.ptp(box, axis=1)
         if EYES & set(row["match"]):
-            yaw, deep = np.arctan2(size[1], size[0]), .185*size[2]     # eye() is .37 of half its height deep.
+            yaw, deep = np.arctan2(size[1], size[0]), .11*size[2]     # eye() is .22 of half its height deep.
             wide = np.mean([(size[0]-deep*np.sin(yaw))/np.cos(yaw), (size[1]-deep*np.cos(yaw))/np.sin(yaw)])
             body += ["", f"# {part}. Adjust look to turn the gaze.", 'for side in "LR":',
                      f"    eye(side, ({c[0]:.3f}, {c[1]:.3f}, {c[2]:.3f}), {np.degrees(yaw):.0f}, "
@@ -400,12 +503,16 @@ def write(sheets, name, studs=None):
         body += ["", f"# {part}"]
         thin = row.get("shape") == "plate"
         if thin:
-            hub, spokes, thick = plate(masks, box, index)
-            edge = ""
+            edge, rim = "", 0
             if extra:
                 region, (other, _) = next(iter(extra.items()))
                 border = distance_transform_edt(np.pad(masks["front"], 1))[1:-1, 1:-1][(index["front"] == 1) & masks["front"]]
-                edge = f', rim={2*np.median(border)*size[0]/masks["front"].shape[1]:.3f}, border=("{other}", "{region}")'
+                rim = 2*np.median(border)*size[0]/masks["front"].shape[1]
+                edge = f', rim={rim:.3f}, border=("{other}", "{region}")'
+            solid = next(iter(surfaces(spec["parts"][head], parts["regions"])))
+            hub, spokes, thick, problem = plate(masks, box, index, rim, seat=touch(parts, views, shown[0], solid, root))
+            if problem:
+                misfits.append(f"{part}: {problem}")
             body.append(f"spokes = {listing(spokes)}")
             if not row.get("plain"):
                 tubes[main] = '"xz"'
@@ -419,7 +526,7 @@ def write(sheets, name, studs=None):
             for region in extra if row.get("paired") and axis == "z" else ():
                 # The outline includes the nails, so the foot behind them is narrower.
                 for x, z, r in beads(index, shown.index(region), box)[:1]:
-                    rows = [(t, a, b-.6*r, d+.6*r, e) if t < z+.7*r else (t, a, b, d, e) for t, a, b, d, e in rows]
+                    rows = [(t, a, b, d+r, e) if t < z+.7*r else (t, a, b, d, e) for t, a, b, d, e in rows]
             body.append(f"rows = {listing(rows)}")
         for side in (".L", ".R") if row.get("paired") else ("",):
             flip = -1 if side == ".R" else 1
@@ -444,11 +551,18 @@ def write(sheets, name, studs=None):
             for region, (other, _) in extra.items():
                 # Outer nails sit further back. The side drawing shows how far, and hidden ones follow the surface.
                 depths = sorted((y for y, _, _ in beads(index, shown.index(region), box, "side")), reverse=True)
-                for i, (x, z, r) in enumerate(sorted(beads(index, shown.index(region), box), reverse=True)):
+                fronts = sorted(beads(index, shown.index(region), box), reverse=True)
+                spots = under(parts, views, region, box, root)
+                if len(spots) == len(fronts):
+                    fronts = [(min(x, box[0][1]-r), z, r) for (x, _), (_, z, r) in zip(spots, fronts)]
+                    lowest = [max(y, box[1][0]+r) for (_, y), (_, _, r) in zip(spots, fronts)]
+                    lowest[0] = (lowest[0]+depths[0])/2 if depths else lowest[0]      # Side shows the outer one best.
+                    depths = lowest
+                for i, (x, z, r) in enumerate(fronts):
                     x *= flip
                     if i < len(depths):
                         body.append(f'oval("{other}{side}", outside("{main}{side}", ({flip*c[0]:.3f}, {c[1]:.3f}, {z:.3f}), '
-                                    f'({x:.3f}, {depths[i]:.3f}, {z:.3f}), {.1*r:.3f}, S)*S, {r:.3f}*S, "{region}", '
+                                    f'({x:.3f}, {depths[i]:.3f}, {z:.3f}), {.35*r:.3f}, S)*S, {r:.3f}*S, "{region}", '
                                     f'"{main}{side}", n=8)')
                         continue
                     body.append(f'oval("{other}{side}", surface("{main}{side}", ({x:.3f}, {c[1]:.3f}, {z:.3f}), (0, -1, 0), S)*S+vec([0, {.4*r:.3f}*S, 0]), '
@@ -458,9 +572,8 @@ def write(sheets, name, studs=None):
                 u, v = (a+b)/2, (d+e)/2
                 point = {"z": (u, v, t), "y": (u, t, v), "x": (t, u, v)}[axis]
                 ends.append(f"({flip*point[0]:.3f}*S, {point[1]:.3f}*S, {point[2]:.3f}*S)")
-            radius = np.median([(r[2]-r[1]+r[4]-r[3])/4 for r in rows])
             if not row.get("plain"):
-                tubes[main+side] = f"({ends[0]}, {ends[1]}, {radius:.3f}*S)"
+                tubes[main+side] = f"({ends[0]}, {ends[1]}, None)"
     c, width = center[head], 2*np.ptp(boxes[head][0])
     lines = [f'"""{name}. First draft measured from the exploded diagram. Rows are in H (floor to crown = 1), scaled by S."""',
              "from creature import eye, fan, hull, outside, sections, stamps, surface", "from draft import dress", "from shapes import bone, oval, vec", "",
@@ -469,14 +582,14 @@ def write(sheets, name, studs=None):
     lines += [f"    {part!r}: {box}," for part, box in boxes.items()]
     lines += ["}", "PALETTE = {"] + [f'    "{m}": ("{color}", 0, .78),' for m, color in palette.items()]
     lines += ['    "lash": ("21140F", 0, .5), "sclera": ("F4EBDD", 0, .3), "iris": ("8A4A16", 0, .28),',
-              '    "pupil": ("0C0602", 0, .2), "glint": ("FFFFFF", 0, .2),', "}", 'EMISSION = {"glint": "C8C8C8"}',
+              '    "pupil": ("0C0602", 0, .2), "glint": ("FFFFFF", 0, .2),', "}", 'EMISSION = {"glint": "C8C8C8"}', "GRAIN, CAST, CONTACT = 0, .05, .15     # Clean flat tones, like the drawings.",
               f"REVIEW_FOCUS = ({c[0]:.3f}*S, {c[1]:.3f}*S, {c[2]:.3f}*S, {width:.3f}*S)",
               'bone("Root", (0, 0, 0), (0, 0, .08*S))', *body, "",
               "paint = dress(SHEETS, S, BOXES)   # colors and their borders, read from the drawings"]
     if studs:
         lines += ["", "# Baked studs. Remove a group to keep it clean.", "stud_relief = stamps({"]
         lines += [f'    "{main}": {value},' for main, value in tubes.items()]
-        lines.append(f"}}, pitch={studs}*S, contrast=.3)")
+        lines.append(f"}}, pitch={studs}*S, contrast=.22, lift=.14)")
     return "\n".join(lines)+"\n", misfits, scale
 
 

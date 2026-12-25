@@ -95,7 +95,7 @@ def outside(group, center, point, sink=0, scale=1):
     return hit if np.linalg.norm(hit-center) > np.linalg.norm(point-center) else point
 
 
-def eye(side, center, yaw, width, height, driver=None, *, scale=1, look=(-.38, 0), seat=None):
+def eye(side, center, yaw, width, height, driver=None, *, scale=1, look=(-.55, .08), seat=None):
     """Layered eye for side "L" or "R": dark rim, white, iris, pupil and glint, stacked so every layer shows.
 
     center is the left eye. yaw turns it from straight ahead (0) toward the animal's side (90 degrees).
@@ -108,22 +108,32 @@ def eye(side, center, yaw, width, height, driver=None, *, scale=1, look=(-.38, 0
     mirror = np.diag([s, 1, 1])
     R = mirror @ np.column_stack([out, up, face])
     r = max(width, height)/2
-    center = vec(center)
+    center, look = vec(center), np.asarray(look, float)
     if seat:
-        own = {v for f, k in zip(g["faces"], g["groups"]) if k == seat for v in f}
-        for v in own:
-            d = mirror @ np.asarray(g["verts"][v])/scale-center
-            reach = np.hypot(d @ out/width, d @ up/height)*2
-            extra = d @ face-(-.1+max(0, reach-1.1)*.5)*r        # Flat behind the eye, rising again around it.
-            if reach < 2 and d @ face > -r and extra > 0:
-                g["verts"][v] = (mirror @ (center+d-face*extra)*scale).tolist()
+        faces = np.array([f for f, k in zip(g["faces"], g["groups"]) if k == seat])
+        own, corner = np.unique(faces, return_inverse=True)
+        corner = corner.reshape(faces.shape)
+        d = np.asarray(g["verts"])[own]/scale @ mirror-center
+        spread = np.array([(i, j, 8-i-j) for i in range(9) for j in range(9-i)])/8     # Points across each face.
+        for _ in range(60):     # Press in every face that would cover the eye, not only its corners.
+            points = np.einsum("pc,fcx->fpx", spread, d[corner])
+            reach = np.hypot(points @ out/width, points @ up/height)*2
+            depth = points @ face
+            extra = np.where((reach < 1.15) & (depth > -r), depth+.1*r, 0).max(1)
+            if extra.max() < .005*r:
+                break
+            push = np.zeros(len(own))
+            np.maximum.at(push, corner, np.repeat(np.maximum(extra, 0)[:, None], 3, axis=1))
+            d -= push[:, None]*face
+        for v, point in zip(own, (center+d) @ mirror*scale):
+            g["verts"][v] = point.tolist()
     for name, material, size, shift, low, high in (
-            ("Rim eye", "lash", 1, 0, -.30, .07), ("Eye", "sclera", .90, 0, -.15, .11),
-            ("Iris", "iris", .74, .6, -.12, .15), ("Pupil", "pupil", .50, 1, -.10, .19),
-            ("Glint", "glint", .17, None, .05, .23)):
-        x, z = (look[0]-.10, look[1]+.27) if shift is None else (look[0]*shift, look[1]*shift)
+            ("Rim eye", "lash", (1, 1), (0, 0), -.15, .07), ("Eye", "sclera", (.87, .88), (0, 0), -.13, .11),
+            ("Iris", "iris", (.76, .87), look*.33, -.12, .15), ("Pupil", "pupil", (.62, .56), look*.53+[0, .02], -.10, .19),
+            ("Glint", "glint", (.20, .20), look*[.42, 1]+[0, .19], .05, .23)):
+        x, z = shift
         c = mirror @ (center + out*x*width/2*1.2 + up*z*height/2*1.2)
-        rows = [(d*r*scale, k*size*width/2*scale, k*size*height/2*scale) for d, k in ((low, .96), (high-.03, 1), (high, .8))]
+        rows = [(d*r*scale, k*size[0]*width/2*scale, k*size[1]*height/2*scale) for d, k in ((low, .96), (high-.03, 1), (high, .8))]
         form(f"{name}.{side}", c*scale, rows, material, driver, n=16, pow=1, R=R, sm=True)
 
 
@@ -182,11 +192,52 @@ def limbs(kind, chains, material, *, scale=1, parents=None, n=10):
     return axes
 
 
-def stamps(surfaces, pitch, *, fill=.48, contrast=.14, inset=False):
-    """Return a stud_relief callback for named planes or (start, end, radius) tubes."""
+def unroll(local, pitch):
+    """Stud coordinates around and along a round part whose axis is local z, measured on the part itself.
+
+    Each row gets its own stud count, so studs stay square where the part narrows or closes. One column follows each
+    middle line.
+    """
+    angle, r, v = np.arctan2(local[:, 0], -local[:, 1]), np.hypot(local[:, 0], local[:, 1]), local[:, 2]
+    low, high = v.min(), v.max()
+    # A flat end may lean a little, so it is whatever lies well inside the widest ring near that end.
+    ends = [zone & (r < .93*r[zone].max()) for zone in (v < low+.06*(high-low), v > high-.06*(high-low))]
+    side = ~(ends[0] | ends[1])
+    if not side.any():
+        side = np.ones(len(v), bool)
+
+    def mean(slot, count, chosen):      # Mean radius per slot, with empty slots left out.
+        hits = np.bincount(slot[chosen], minlength=count)
+        return np.flatnonzero(hits), np.bincount(slot[chosen], r[chosen], count)[hits > 0]/hits[hits > 0]
+
+    steps = 48
+    at, radius = mean(np.clip(((v-low)/max(high-low, 1e-9)*steps).astype(int), 0, steps-1), steps, side)
+    at = low+(high-low)*(at+.5)/steps
+    along = np.interp(v, at, np.r_[0, np.cumsum(np.hypot(np.diff(at), np.diff(radius)))])
+    along = np.where(ends[0], np.minimum(r-radius[0], 0), np.where(ends[1], along+np.maximum(radius[-1]-r, 0), along))
+    around, corners = np.zeros(len(v)), np.linspace(-np.pi, np.pi, 37)
+    row = np.round(along/pitch).astype(int)
+    for k in np.unique(row):
+        own = np.flatnonzero(row == k)
+        slot, reach = mean(np.clip(((angle+np.pi)/tau*36).astype(int), 0, 35), 36, own)
+        reach = np.interp(corners, corners[slot]+np.pi/36, reach, period=tau)
+        length = np.r_[0, np.cumsum(np.hypot((reach[1:]+reach[:-1])/2*tau/36, np.diff(reach)))]
+        count = 2*round(length[-1]/pitch/2)
+        step = length[-1]/max(count, 1)
+        u = np.interp(angle[own], corners, length)/step
+        nearest = np.round(u)
+        around[own] = (nearest+np.clip((u-nearest)*step/pitch, -.5, .5))*pitch if count else pitch/2
+    return around, along
+
+
+def stamps(surfaces, pitch, *, fill=.48, contrast=.14, lift=0, inset=False):
+    """Return a stud_relief callback for named planes or (start, end, radius) tubes.
+
+    A radius of None follows the real shape of the part. lift brightens the top of each stud.
+    """
     from bake import square_studs
 
-    options = dict(fill=fill, contrast=contrast, inset=inset)
+    options = dict(fill=fill, contrast=contrast, lift=lift, inset=inset)
     square_studs(0, 0, pitch, **options)  # Validate before an expensive bake.
     if not surfaces:
         raise ValueError("Specify the skin groups that should receive studs")
@@ -200,13 +251,12 @@ def stamps(surfaces, pitch, *, fill=.48, contrast=.14, inset=False):
             a, b, radius = spec
             a, b = np.asarray(a, float), np.asarray(b, float)
             if (a.shape != (3,) or b.shape != (3,) or not np.isfinite([a, b]).all()
-                    or not np.isfinite(radius) or radius <= 0):
+                    or radius is not None and not (np.isfinite(radius) and radius > 0)):
                 raise ValueError(f"Invalid axis or radius for {label}")
             d = unit(b-a)
             # Whole repeats meet at the seam. Keep the light edge up on descending limbs.
             basis = align(-d if d[2] < 0 else d)
-            repeats = max(3, round(tau * radius / pitch))
-            frames[label] = (a, basis, pitch * repeats / tau)
+            frames[label] = (a, basis, radius and pitch * max(3, round(tau * radius / pitch)) / tau)
 
     def stud_relief(x, y, z, tag):
         out = np.zeros_like(x, dtype="f")
@@ -219,8 +269,8 @@ def stamps(surfaces, pitch, *, fill=.48, contrast=.14, inset=False):
             else:
                 a, basis, factor = frame
                 local = (np.column_stack((x[mask], y[mask], z[mask])) - a) @ basis
-                u = np.arctan2(local[:, 0], -local[:, 1]) * factor
-                v = local[:, 2]
+                u, v = ((np.arctan2(local[:, 0], -local[:, 1]) * factor, local[:, 2]) if factor
+                        else unroll(local, pitch))
             out[mask] = square_studs(u, v, pitch, **options)
         return out
 

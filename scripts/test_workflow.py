@@ -145,6 +145,18 @@ class Workflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             check("e", [])
 
+    def test_grain_setting(self):
+        from bake import bake
+        from shapes import box
+        box("Body", (0,0,1), (2,2,2), "steel", None, bevel=.05)
+        spread = {}
+        for grain in (0, 1):
+            (self.root / str(grain)).mkdir()
+            recipe = dict(__file__=str(self.recipe), GRAIN=grain, paint=lambda ctx: spread.update({grain: float(np.ptp(ctx["rough"]))}))
+            bake(g, recipe, self.root / str(grain), False, size=128)
+        self.assertLess(spread[0], 1e-6)
+        self.assertGreater(spread[1], .05)
+
     def test_bake_limit_stops_before_another_bake(self):
         self.cache.mkdir()
         row = json.dumps(dict(stage="final", timings=dict(bake=20.0)))

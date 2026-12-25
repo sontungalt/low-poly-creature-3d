@@ -70,6 +70,22 @@ class RegionTests(unittest.TestCase):
             image.save(self.root / "parts.png")
         self.assertIn("listed colors", regions.check_map(PARTS, self.views, self.root)[1][0])
 
+    def test_top_must_show_the_highest_part_of_side(self):
+        def problems(row):
+            """Three 100 px panels with a crest. Side: nose left, crest at 60-80%. Top: nose down, so rows 20-40."""
+            sheet = Image.new("RGB", (360, 120), "white")
+            for i, (blue, red) in enumerate((((0, 30, 100, 100), (30, 0, 70, 30)), ((0, 30, 100, 100), (60, 0, 80, 30)),
+                                             ((0, 0, 100, 100), (30, row, 70, row+20)))):
+                for color, box_ in (("#0000FF", blue), ("#FF0000", red)):
+                    sheet.paste(color, tuple(v+10+120*i*(k % 2 == 0) for k, v in enumerate(box_)))
+            sheet.save(self.root / "sheet.png")
+            views = {name: dict(image="sheet.png", box=[120*i, 0, 120*i+120, 120], background="#FFFFFF")
+                     for i, name in enumerate(("front", "side", "top"))}
+            return regions.crown(dict(PARTS, image="sheet.png"), views, self.root)
+
+        self.assertEqual(problems(20), [])
+        self.assertIn("high is the highest part in side", problems(70)[0])
+
     def test_every_face_needs_a_region(self):
         self.model(1)
         box("Extra", (0, 0, 1), (.2, .2, .2), "steel", None)

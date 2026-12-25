@@ -75,6 +75,33 @@ class FastMode(unittest.TestCase):
             self.assertFalse(raised[x <= 0].any())
             np.testing.assert_allclose(raised, -inset)
 
+    def test_studs_stay_square_on_a_cone(self):
+        # Studs on a closed cone: the same size at the wide and the narrow end, one column on each middle line.
+        angle, z = np.meshgrid(np.linspace(-np.pi, np.pi, 1441)[:-1], np.linspace(0, 6, 1201))
+        r = 1.2-.18*z
+        x, y, z, r = r*np.sin(angle), -r*np.cos(angle), z, r
+        relief = stamps({"tail": ((0, 0, 0), (0, 0, 1), None)}, .4, contrast=0, lift=.2)
+        top = relief(x.ravel(), y.ravel(), z.ravel(), lambda name: np.ones(x.size, bool)).reshape(x.shape) > .1
+        for low, high in ((.5, 2), (3.5, 5)):
+            band = (z[:, 0] > low) & (z[:, 0] < high)
+            share = (top*r)[band].sum()/r[band].sum()
+            self.assertAlmostEqual(share, .48**2, delta=.07)
+        self.assertGreater(top[:, 720].mean(), .3)
+        self.assertGreater(top[:, 0].mean(), .3)
+        np.testing.assert_array_equal(top[:, 1:], top[:, :0:-1])       # Left and right match.
+        # A flat end keeps square studs too.
+        u, v = np.meshgrid(np.linspace(-1, 1, 401), np.linspace(-1, 1, 401))
+        disc = np.hypot(u, v) < 1
+        around = np.linspace(-np.pi, np.pi, 2000)
+        side = np.repeat(np.linspace(-1, 0, 200), 2000)
+        xs, ys = np.r_[u[disc], np.tile(np.sin(around), 200)], np.r_[v[disc], np.tile(np.cos(around), 200)]
+        for lean in (0, .03):
+            zs = np.r_[np.zeros(disc.sum()), side]+lean*xs
+            cap = relief(xs, ys, zs, lambda name: np.ones(len(xs), bool))[:disc.sum()] > .1
+            self.assertAlmostEqual(cap.mean(), .48**2, delta=.08)
+        with self.assertRaises(ValueError):
+            stamps({"a": "xz"}, .4, contrast=.4, lift=.2)
+
     def test_quiet_build(self):
         # Exercise the real recipe, UVs, ray passes, maps and log. Stub only Blender.
         def blender(command, *, stdout, **kwargs):
