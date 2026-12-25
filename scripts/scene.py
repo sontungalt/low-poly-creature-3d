@@ -337,21 +337,26 @@ def even_light(fill=False):
     world = bg.inputs[0].default_value[:], bg.inputs[1].default_value
     settings = sc.view_settings
     previous = settings.view_transform, settings.look, fl.hide_render
+    backdrop = [stop.color[:] for stop in a.color_ramp.elements]
     try:
         fl.hide_render = True
         settings.look = "None"
         settings.view_transform = "Standard"
         for data, _, energy in lamps:
             data.color = (1, 1, 1)
-            data.energy = energy * (.05 if fill else .30)
+            data.energy = energy * (.16 if fill else .30)
         bg.inputs[0].default_value = (1, 1, 1, 1)
-        bg.inputs[1].default_value = .85 if fill else .45
+        bg.inputs[1].default_value = .62 if fill else .45
+        for stop in a.color_ramp.elements:
+            stop.color = (.72, .72, .72, 1)
         yield
     finally:
         settings.view_transform, settings.look, fl.hide_render = previous
         for data, color, energy in lamps:
             data.color, data.energy = color, energy
         bg.inputs[0].default_value, bg.inputs[1].default_value = world
+        for stop, color in zip(a.color_ramp.elements, backdrop):
+            stop.color = color
 
 
 def camera(label, yaw, pitch, ortho=False):
