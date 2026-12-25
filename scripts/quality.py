@@ -175,6 +175,9 @@ def validate(plan):
     if "parts" in plan:
         from regions import validate as check_parts
         check_parts(plan["parts"])
+    if "exploded" in plan:
+        from exploded import validate as check_exploded
+        check_exploded(plan["exploded"])
     for key in ("studio", "rig", "glb"):
         if key in plan and type(plan[key]) is not bool:
             raise ValueError(f"{key} must be true or false")
@@ -222,6 +225,13 @@ def preflight(g, plan_path, out):
         warnings += inside["warnings"]
     elif metrics:
         warnings.append("No part map. Nothing inside the outline was measured.")
+    if "exploded" in plan:
+        import exploded
+        apart = exploded.compare(g, plan["exploded"], plan_path.parent, out)
+        apart.update(exploded=plan["exploded"], triangles=len(g["faces"]))
+        (out / "exploded.json").write_text(json.dumps(apart, indent=2)+"\n", encoding="utf-8")
+        failures += apart["failures"]
+        warnings += apart["warnings"]
     report = dict(status="OUTLINE_ONLY", views=metrics, deferred=deferred, warnings=warnings,
                   triangles=len(g["faces"]), triangle_limit=triangle_limit(plan), failures=failures)
     (out / "outline.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
@@ -260,12 +270,14 @@ def evaluate(build, plan_path, out, review=None):
                     pins = measured[view]["pins"]
                     if [p["pin"] for p in pins] != spec.get("pins", []) or not all(p["ok"] for p in pins):
                         failures.append(f"{view}: unverified landmarks")
-    if "parts" in plan:
-        files.extend([root / plan["parts"]["image"], build / "regions.json"])
-        if (build / "regions.json").is_file():
-            inside = read(build / "regions.json")
-            if inside.get("parts") != plan["parts"] or inside.get("triangles") != checks.get("triangles"):
-                failures.append("Region check belongs to another model or part map")
+    for key, record, label in (("parts", "regions.json", "Region check"), ("exploded", "exploded.json", "Part check")):
+        if key not in plan:
+            continue
+        files.extend([root / plan[key]["image"], build / record])
+        if (build / record).is_file():
+            inside = read(build / record)
+            if inside.get(key) != plan[key] or inside.get("triangles") != checks.get("triangles"):
+                failures.append(f"{label} belongs to another model or drawing")
             failures += inside["failures"]
             warnings += inside["warnings"]
     for spec in plan["views"].values():

@@ -52,6 +52,8 @@ class Run:
         paths.update(self.plan_path.parent / p for p in self.plan.get("sources", []))
         if "parts" in self.plan:
             paths.add(self.plan_path.parent / self.plan["parts"]["image"])
+        if "exploded" in self.plan:
+            paths.add(self.plan_path.parent / self.plan["exploded"]["image"])
         if "fit_file" in self.plan:
             linked = (self.plan_path.parent / self.plan["fit_file"]).resolve(strict=True)
             if targets and targets.resolve() != linked:
@@ -61,18 +63,22 @@ class Run:
         self.plan_key = key(self.plan, *sorted(paths))
         shape = key(self.plan_key, np.__version__, scipy.__version__, PIL.__version__,
                     g["verts"], g["faces"], g["components"], g["groups"], g["mats"], g["issmooth"],
-                    *(ROOT / f for f in ("regions.py", "quality.py", "silhouette.py", "fit.py", "workflow.py")))
+                    *(ROOT / f for f in ("exploded.py", "regions.py", "quality.py", "silhouette.py", "fit.py", "workflow.py")))
         names = ["outline.json"] + [view+"-overlap.png" for view in self.plan["views"]
                                    if STEMS[view] != "Preview"]
         if "parts" in self.plan:
             names += ["regions.json"] + [view+"-regions.png" for view in self.plan["views"]
                                          if STEMS[view] != "Preview"]
+        if "exploded" in self.plan:
+            names += ["exploded.json", "exploded-overlay.png"] + [f"part-{part}-{view}.png" for part, row in self.plan["exploded"]["parts"].items()
+                                          for view in row["views"]]
         if restore(self.cache, "outline", shape, self.out, names):
             self.info["cache_hits"].append("outline")
             report = read(self.out / "outline.json")
         else:
             report = preflight(g, self.plan_path, self.out)
-            publish(self.cache, "outline", shape, self.out, names)
+            if all((self.out / name).is_file() for name in names):  # Unbuilt parts leave no overlay.
+                publish(self.cache, "outline", shape, self.out, names)
         measurements = {}
         if targets:
             measurements = read(targets)

@@ -56,6 +56,12 @@ The first command intentionally returns exit 1. Copy `check01/review-template.js
 
 Front and side decide the shape, because generated sheets rarely agree perfectly from every angle. `prepare.py` reports panels that cannot all be satisfied. Opposite cameras must draw mirrored outlines, and the top view's width over length must agree with the front and side. Ask for one sheet correction. If a conflict remains, follow front and side, and record it.
 
+## One part at a time
+
+With `exploded.json` beside `fit.json`, `prepare.py` adds the exploded diagram to the plan. `exploded.py` then compares each recipe part with its own drawing, in the listed order, and stops at the first part that is missing or below 0.85 overlap. It fits one uniform scale per part, so this step judges shape alone. A failure gives the width or height error at equal length. Orange is missing area, blue is excess and the red line is the model's outline.
+
+The diagram draws all parts at one scale, so the check also warns when a part is more than 15% larger or smaller than the others suggest. The assembled outline and region checks decide final size and position. `--outline` and the final build repeat every part check and block the bake on a miss. Paired parts are checked on the `.L` side. Never crop a box, merge parts or edit the drawing to pass.
+
 ## Inside the outline
 
 A perfect outline can still hide a wrong leg, frill or belly. With a part map in the plan, every outline run also casts the recipe's faces onto the sheet and scores each region against the map. A region needs a match of at least 0.85 in every gated view. Misses in the bottom view only warn. Shifts under 1% of the span are ignored, and regions under 2% of a view are left to pins and inspection.

@@ -4,7 +4,7 @@
 
 For a supplied design, attach the original to every new sheet generation. Describe what must stay unchanged, including silhouette, proportions, feature counts, expression, handedness and palette. Name requested edits separately. Keep the original camera angle available for comparison. When a generated panel contradicts the subject, correct the panel or explicitly use the original for that feature.
 
-Use the [two-sheet prompts and checks](production.md) for new designs. Start with the [neutral six-view turnaround](orthographic-example.png). Carry that individual into the [production layout](production-example.png). Use the [older Guardian layout](turnaround.png) only for requests for that format. Save the final images, decisions and exact prompts together.
+Use the [sheet prompts and checks](production.md) for new designs. Start with the [neutral six-view turnaround](orthographic-example.png). Carry that individual into the [production layout](production-example.png). Use the [older Guardian layout](turnaround.png) only for requests for that format. Save the final images, decisions and exact prompts together.
 
 Keep the default animal stud-free. When surface studs are explicitly requested, apply [the studded animal references](studded-animals.md) to every view and the final model.
 

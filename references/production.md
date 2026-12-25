@@ -22,6 +22,16 @@ Use 6–12 regions with a visible border in at least one view, such as head, bod
 
 An image model may move edges. Compare the map's filled outline to the turnaround's in every view. Below 95% overlap, redraw the map. When a script is available, snap the map to the turnaround: clear pixels outside its outline and give uncovered pixels the nearest region. Snapping fixes edges only, so check that inner borders still follow the drawing. Record the colors in `parts.json`.
 
+## Exploded diagram
+
+A whole creature hides where its parts begin. The exploded diagram pulls it apart, like a sword laid out as blade, guard, grip and pommel, so the builder can model and check one simple shape at a time. Attach the checked turnaround and part map, plus the [exploded example](exploded-example.png) for layout only. This prompt also works in a normal ChatGPT chat.
+
+> Draw an exploded parts diagram of this exact creature on a plain white background. Pull every part away from the others so that nothing touches or overlaps: [parts in building order]. Draw each part twice, side by side: FRONT view, then LEFT profile with its nose end to screen left. Straight-on orthographic views, no perspective. Show each part complete, including the surface normally hidden where it joins the body, closed with a simple flat or rounded end. Keep every part at the same scale, angle, colors and finish as in the turnaround. Draw a paired part once, as the animal's own left one. Arrange the parts in tidy rows with wide empty gaps. No guide lines, arrows, shadows, labels, numbers or complete animal.
+
+Use 6–12 parts, such as body with tail, head, frill, foreleg, hindleg, brow horn, nose horn, beak and eye. Fuse small details into the part that carries them, such as nails into a foot. Each drawing must be one connected shape. Add a TOP view for a part whose front and side do not explain it, such as a wing.
+
+Use a pale blue or gray background instead when the creature is white or cream, and record it in `exploded.json`. Check the result before measuring. Every part must appear once per view and match the turnaround where it is visible. A part's height must agree between FRONT and LEFT within 8%. Redraw a part that touches a neighbor, tilts into perspective or changes shape. Record the boxes in `exploded.json`. If the diagram and the turnaround disagree, the turnaround decides size and position, and the diagram decides the hidden end.
+
 ## 2. Build the production sheet
 
 Attach the identity art and the checked turnaround. Attach the user's layout example if supplied, otherwise the [production example](production-example.png). State the role of each attachment explicitly. Use a creature-specific palette, environment and motif. For instance a navy sawfish can use sky-blue edges, a rostrum emblem and underwater shafts of light. Keep the body’s colors legible without the environmental lighting. Follow a requested layout over this default.

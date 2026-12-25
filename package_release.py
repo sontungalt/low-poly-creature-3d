@@ -27,7 +27,7 @@ def packages():
     shared = {path: (ROOT / path).read_bytes() for path in (
         "LICENSE", "references/direction.md", "references/finish.png",
         "references/production.md", "references/orthographic-example.png",
-        "references/production-example.png",
+        "references/production-example.png", "references/exploded-example.png",
         "references/turnaround.png", *("references/" + name for name in images),
     )}
     sheet = read(f"{SHEET_DIR}/SKILL.md").replace("../../../references/", "references/")
@@ -49,7 +49,7 @@ def packages():
         "scripts/bake.py", "scripts/build.py", "scripts/creature.py", "scripts/scene.py",
         "scripts/shapes.py", "scripts/requirements.txt", "scripts/test_fast.py",
         "scripts/fit.py", "scripts/test_fit.py", "scripts/compare.py", "references/matching.md",
-        "scripts/regions.py", "scripts/test_regions.py", "scripts/quality.py", "scripts/silhouette.py", "scripts/test_quality.py", "references/quality.md",
+        "scripts/regions.py", "scripts/test_regions.py", "scripts/exploded.py", "scripts/test_exploded.py", "scripts/quality.py", "scripts/silhouette.py", "scripts/test_quality.py", "references/quality.md",
     )
     yield BUILDER, {
         **shared,

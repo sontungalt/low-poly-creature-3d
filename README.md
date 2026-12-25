@@ -8,10 +8,34 @@ Turn a creature brief into reference sheets, a low-poly Blender model and a rig 
 
 [Build the Breakwater Guardian](#build-the-example) to try its Steam action, or use the [dragon prompts](#copy-paste-prompts-for-an-ethereal-dragon) to recreate the dragon on the right. The baker adds the square studs to the skin texture without increasing the triangle count.
 
+## How it works
+
+You need three tools: **one coding agent** (Claude Code or Codex), **AI image generation** and **Blender**. Every agent follows the same path with the same four inputs.
+
+| Input | What it is |
+| --- | --- |
+| One brief | The creature, its actions and its limits in a few sentences |
+| One approved creature | A picture of a creature you already like, saved as `approved.png`. It sets the bar for finish and detail |
+| One Blender kit | The shapes, baker and scene builder in this repository |
+| One checker | The scripts that compare the model with the pictures |
+
+![Exploded diagram of Emberback with each part drawn apart from the front and the left](references/exploded-example.png)
+
+1. **ChatGPT draws the reference as an exploded diagram.** Picture a sword laid out as blade, guard, grip and pommel. Every part of the creature is drawn apart, from the front and the left, beside the normal six-view turnaround. The [prompt](references/production.md#exploded-diagram) works in Codex or a normal ChatGPT chat.
+2. **The agent builds one part at a time.** It lays the outline of its part over the picture, fixes the part until it matches, then starts the next one.
+3. **The checker compares the whole creature** with the turnaround before any texture is baked. Independent reviewers score the finished model.
+
+```sh
+python -B scripts/exploded.py work/fox/design.py work/fox/sheets/exploded.json --out work/fox/parts-01
+```
+
+The command prints the parts that match and the `next` one to build or fix.
+
 ## When is a model finished?
 
 **Every model starts unreviewed.** The builder requires a full [review and repair loop](references/quality.md) in both standard and Fast Mode. Claude fixes failures, renders a new candidate and checks it again. A build is ready only when all of these hold.
 
+- **Every part matched to its own drawing.** With an exploded diagram, each part needs 85% overlap with its picture before the bake.
 - **Every part checked inside the outline.** Codex draws a flat part map with the turnaround. The builder compares each region with it before baking, so a wrong leg or belly cannot hide behind a good outline.
 - **At least 90% silhouette overlap from the front and sides, 85% from the back and top.** The bottom view only warns. The checker projects the actual triangles. Orange shows missing shape, blue shows excess. A few accurate landmarks cannot substitute for the full outline.
 - **Correct features and clean geometry.** Inspect both sides, the underside, neutral colors, mouth, eyes, face close-ups and small silhouettes. Check exact counts, contacts, folded surfaces, maps and requested files.
@@ -47,7 +71,7 @@ The [full-size turnaround](references/orthographic-example.png) shows front, lef
 
 Both sheets are concept art. The [worked handoff](references/production.md#worked-example-for-claude) shows how to resolve a conflict. Emberback has **three** crystal spikes along its back. Only two are apparent head-on, so the profile and top views govern the count. The bite illustration alone cannot establish teeth or add a clip to your brief.
 
-In either mode, you get `turnaround.png`, `production.png` and `handoff.md` by default, plus `fit.json` for measurable views. The notes identify the source for each important feature and flag uncertain details. Already have an approved image or want a single sheet? Use just that.
+In either mode, you get `turnaround.png`, `exploded.png`, `production.png` and `handoff.md` by default, plus `fit.json` for measurable views. The notes identify the source for each important feature and flag uncertain details. Already have an approved image or want a single sheet? Use just that.
 
 ## Make sheets in Astra 6.3 and build in Claude Code
 

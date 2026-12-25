@@ -10,6 +10,7 @@ from contact import sheet
 from fit import VIEWS, frame
 from quality import DEFAULT_TRIANGLE_LIMIT, read, validate
 from silhouette import mirrored, target
+import exploded
 import regions
 
 
@@ -82,10 +83,19 @@ def prepare(fit, brief, out, image=None, background=None):
         if problems:
             raise ValueError("Redraw the part map. " + "; ".join(problems))
         plan["parts"]["image"] = os.path.relpath(fit.parent / parts["image"], out)
+    apart = fit.parent / "exploded.json"
+    clashes = conflicts(masks)
+    if apart.is_file():
+        diagram = read(apart)
+        clashes += exploded.conflicts(diagram, fit.parent)
+        plan["exploded"] = dict(diagram, image=os.path.relpath(fit.parent / diagram["image"], out))
     validate(plan)
     # Source paths in the brief, like paths in fit.json, are relative to the sheet folder.
     plan["sources"] = [os.path.relpath((fit.parent / p).resolve(strict=True), out)
                        for p in brief.get("sources", [])]
+    approved = fit.parent / "approved.png"
+    if approved.is_file():
+        plan["sources"].append(os.path.relpath(approved, out))
     out.mkdir(parents=True, exist_ok=False)
     previews = []
     for view, pixels in masks.items():
@@ -98,7 +108,8 @@ def prepare(fit, brief, out, image=None, background=None):
         (out / (name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     return dict(views=list(panels), groups=sorted(groups - {"background"}),
                 triangle_limit=plan["triangle_limit"], finish=plan["finish"], part_map_overlap=aligned,
-                conflicts=conflicts(masks), inspect="masks.png", plan="plan.json")
+                exploded=list(plan.get("exploded", {}).get("parts", [])), approved=approved.is_file(),
+                conflicts=clashes, inspect="masks.png", plan="plan.json")
 
 
 def main():
