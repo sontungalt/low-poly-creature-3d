@@ -58,7 +58,7 @@ Front and side decide the shape, because generated sheets rarely agree perfectly
 
 ## Inside the outline
 
-A perfect outline can still hide a wrong leg, frill or belly. With a part map in the plan, every outline run also casts the recipe's faces onto the sheet and scores each region against the map. A region needs a match of at least 0.80 in every gated view. Misses in the bottom view only warn. Shifts under 1% of the span are ignored, and regions under 2% of a view are left to pins and inspection.
+A perfect outline can still hide a wrong leg, frill or belly. With a part map in the plan, every outline run also casts the recipe's faces onto the sheet and scores each region against the map. A region needs a match of at least 0.85 in every gated view. Misses in the bottom view only warn. Shifts under 1% of the span are ignored, and regions under 2% of a view are left to pins and inspection.
 
 Each `*-regions.png` shows the sheet on the left and the model on the right, with misplaced areas in red stripes. A failure also gives the built area relative to the drawing. `regions.json` adds `move_percent`, the shift [right, down] that would align the region's center. Without a part map the run warns that nothing inside the outline was measured. Never recolor the map or widen a region's `match` list to pass.
 

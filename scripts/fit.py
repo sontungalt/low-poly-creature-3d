@@ -123,8 +123,8 @@ def compare(g, recipe, targets, out, size=384):
             seen = int(visible[nearest])
             # A sliver of a partly hidden eye or finger should not pass a broad target.
             disk = dist <= radius**2
-            if not disk.any():
-                raise ValueError(f"Pin {pin} is smaller than the grid. Increase --size.")
+            # A pin finer than the preview grid still tests the sample under it.
+            disk[nearest] = True
             coverage = float(expected[disk].mean())
             result = {"pin": pin, "at_point": names[seen] if seen >= 0 else "background",
                       "coverage": round(coverage, 3), "ok": coverage >= 1/3}

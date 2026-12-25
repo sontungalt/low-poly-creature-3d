@@ -54,6 +54,12 @@ class RegionTests(unittest.TestCase):
         loose = self.score(gated=False)
         self.assertEqual((len(loose["failures"]), len(loose["warnings"])), (0, 2))
 
+    def test_loose_panel_box_does_not_move_regions(self):
+        self.model(1)
+        tight = self.score()["views"]
+        self.views["front"]["box"] = [0, 5, 140, 240]
+        self.assertEqual(self.score()["views"], tight)
+
     def test_drifted_or_shaded_map_is_rejected(self):
         self.assertEqual(regions.check_map(PARTS, self.views, self.root)[1], [])
         self.draw(100, shift=8)

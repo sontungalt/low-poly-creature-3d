@@ -9,7 +9,7 @@ from fit import VIEWS, project
 from silhouette import target
 
 DRIFT = .95     # lowest outline overlap between the part map and its turnaround
-MATCH = .80     # lowest score for one region in one gated view
+MATCH = .85     # lowest score for one region in one gated view
 SMALL = .02     # regions below this share of a view are left to pins and the eye
 UNKNOWN = (90, 90, 100)
 
@@ -114,10 +114,12 @@ def compare(g, parts, views, root, out, gated, size=384):
         if view not in VIEWS:
             continue
         drawn, _, _ = reference(parts, spec, root)
-        ids, u, v, _ = project(scene, verts, view, {"box": spec["box"]}, size)
+        # Align to the drawing itself. A loose panel box must not shift or shrink the model.
+        ys, xs = np.nonzero(drawn >= 0)
+        drawn = drawn[ys.min():ys.max()+1, xs.min():xs.max()+1]
+        ids, u, v, _ = project(scene, verts, view, {"box": [0, 0, *drawn.shape[::-1]]}, size)
         built = np.where(ids >= 0, face[ids], -1)
-        left, top = spec["box"][:2]
-        x, y = np.floor(u-left).astype(int), np.floor(v-top).astype(int)
+        x, y = np.floor(u).astype(int), np.floor(v).astype(int)
         inside = (x >= 0) & (y >= 0) & (x < drawn.shape[1]) & (y < drawn.shape[0])
         want = np.full(built.shape, -1)
         want[inside] = drawn[y[inside], x[inside]]
