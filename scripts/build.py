@@ -49,6 +49,8 @@ def main():
     parser.add_argument("--mode", type=str.lower, choices=("turbo", "balanced", "ultra"),
                         help="Run plan checks, cache, contacts and final verification")
     parser.add_argument("--fit", type=Path, help="Optional pin measurements for --mode")
+    parser.add_argument("--bakes", type=int, default=3,
+                        help="Full bakes allowed per creature with --mode. Raise only when the user agrees")
     parser.add_argument("--cache", type=Path, help="Trusted project-local cache for --mode")
     quality = parser.add_mutually_exclusive_group()
     quality.add_argument("--outline", action="store_true", help="Only check recipe geometry against --plan")

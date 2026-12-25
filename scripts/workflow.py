@@ -15,6 +15,7 @@ from quality import compact, evaluate, preflight, read, validate
 # Hero preview width, draft atlas, default final atlas, repair budget.
 MODES = {"turbo": (512, 512, 2048, 1), "balanced": (640, 768, 2048, 2),
          "ultra": (768, 1024, 4096, 4)}
+BAKES = 3  # full bakes per creature before stopping to report
 ROOT = Path(__file__).resolve().parent
 
 
@@ -36,6 +37,7 @@ class Run:
         self.info = dict(mode=self.mode, stage=self.stage, repair_budget=self.budget,
                          timings={}, cache_hits=[], status="DRAFT", review_ready=False)
         self.last = start
+        self.bakes = args.bakes
 
     def mark(self, label):
         now = time.perf_counter()
@@ -48,6 +50,8 @@ class Run:
         paths = {self.plan_path.parent / spec[k] for spec in self.plan["views"].values()
                  for k in ("image", "mask") if k in spec}
         paths.update(self.plan_path.parent / p for p in self.plan.get("sources", []))
+        if "parts" in self.plan:
+            paths.add(self.plan_path.parent / self.plan["parts"]["image"])
         if "fit_file" in self.plan:
             linked = (self.plan_path.parent / self.plan["fit_file"]).resolve(strict=True)
             if targets and targets.resolve() != linked:
@@ -56,10 +60,13 @@ class Run:
             paths.add(linked)
         self.plan_key = key(self.plan, *sorted(paths))
         shape = key(self.plan_key, np.__version__, scipy.__version__, PIL.__version__,
-                    g["verts"], g["faces"], g["components"],
-                    *(ROOT / f for f in ("quality.py", "silhouette.py", "fit.py", "workflow.py")))
+                    g["verts"], g["faces"], g["components"], g["groups"], g["mats"], g["issmooth"],
+                    *(ROOT / f for f in ("regions.py", "quality.py", "silhouette.py", "fit.py", "workflow.py")))
         names = ["outline.json"] + [view+"-overlap.png" for view in self.plan["views"]
                                    if STEMS[view] != "Preview"]
+        if "parts" in self.plan:
+            names += ["regions.json"] + [view+"-regions.png" for view in self.plan["views"]
+                                         if STEMS[view] != "Preview"]
         if restore(self.cache, "outline", shape, self.out, names):
             self.info["cache_hits"].append("outline")
             report = read(self.out / "outline.json")
@@ -98,7 +105,8 @@ class Run:
                 if misses:
                     report["failures"].append(f"{view}: {misses} missed pins")
         self.info.update(iou=json.loads(compact(report))["iou"], triangles=report["triangles"],
-                         failures=report["failures"], deferred=report["deferred"])
+                         failures=report["failures"], warnings=report["warnings"],
+                         deferred=report["deferred"])
         if self.stage == "final":
             if not self.plan["views"]:
                 report["failures"].append("No measurable reference")
@@ -113,12 +121,34 @@ class Run:
                 for view, result in report["views"].items():
                     panels.append((view + " / flat", self.out / "pins" / (view + ".png")))
                     panels.append((f"{view} / IoU {result['iou']:.3f}", self.out / (view + "-overlap.png")))
-                sheet(panels, self.out / "overlays.png", columns=4, size=240)
+                    if "parts" in self.plan:
+                        panels.append((f"{view} / parts: sheet, model", self.out / (view + "-regions.png")))
+                sheet(panels, self.out / "overlays.png", columns=6 if "parts" in self.plan else 4, size=240)
             else:
                 build_sheet(self.out, self.out)
             self.finish("fix_geometry" if report["failures"] else "inspect_outline")
             return False
+        if self.stage == "final":
+            used = sum(row.get("stage") == "final" and "bake" in row.get("timings", {}) for row in self.history())
+            if used >= self.bakes:
+                self.info["failures"].append(f"{used} full bakes used, limit {self.bakes}. "
+                                             "Keep the best DRAFT and report before raising --bakes.")
+                self.finish("stop_and_report")
+                return False
         return True
+
+    def history(self):
+        path, rows = self.cache / "history.jsonl", []
+        if path.is_file():
+            with path.open(encoding="utf-8") as stream:
+                for line in stream:
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(row, dict):
+                        rows.append(row)
+        return rows
 
     def verify(self):
         if self.stage != "final":
@@ -151,19 +181,14 @@ class Run:
         self.info["next"] = next_step
         self.info["plan_key"] = self.plan_key
         history = self.cache / "history.jsonl"
-        if self.info["failures"] and history.is_file():
+        if self.info["failures"] and next_step != "stop_and_report":
             previous = []
-            with history.open(encoding="utf-8") as stream:
-                for line in stream:
-                    try:
-                        row = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(row, dict) and row.get("plan_key") == self.plan_key and "iou" in row:
-                        if row.get("failures"):
-                            previous.append(row)
-                        else:
-                            previous.clear()
+            for row in self.history():
+                if row.get("plan_key") == self.plan_key and "iou" in row:
+                    if row.get("failures"):
+                        previous.append(row)
+                    else:
+                        previous.clear()
             if previous and (previous[-1]["iou"] == self.info["iou"]
                              or len(previous) >= self.budget):
                 self.info["next"] = "inspect_blockers_before_retry"
@@ -171,6 +196,6 @@ class Run:
         with history.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(self.info, separators=(",", ":")) + "\n")
         short = {k: v for k, v in self.info.items()
-                 if k in ("status", "seconds", "next", "failures", "iou", "cache_hits",
+                 if k in ("status", "seconds", "next", "failures", "warnings", "iou", "cache_hits",
                           "pending", "device", "fallback_from", "review_ready", "triangles") and v != []}
         print(json.dumps(short, separators=(",", ":")))

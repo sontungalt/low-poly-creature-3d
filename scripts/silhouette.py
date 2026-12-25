@@ -100,6 +100,20 @@ def thumbnails(stem, xy, faces, out):
         outline.resize((size, size), Image.Resampling.LANCZOS).save(out / f"{stem}-{size}.png")
 
 
+def mirrored(first, second, vertical=False):
+    """Opposite orthographic cameras must draw mirrored outlines. Score how well two panels do."""
+    size, boards = 400, []
+    for pixels in (first, second[::-1] if vertical else second[:, ::-1]):
+        ys, xs = np.nonzero(pixels)
+        tight = Image.fromarray(pixels[ys.min():ys.max()+1, xs.min():xs.max()+1])
+        ratio = size / max(tight.size)
+        tight = tight.resize([max(1, round(n*ratio)) for n in tight.size])
+        board = Image.new("1", (size, size))
+        board.paste(tight, ((size-tight.width)//2, (size-tight.height)//2))
+        boards.append(np.asarray(board))
+    return np.count_nonzero(boards[0] & boards[1]) / np.count_nonzero(boards[0] | boards[1])
+
+
 def measure(view, spec, root, projections, out):
     stem = STEMS[view]
     ref = target(spec, root)

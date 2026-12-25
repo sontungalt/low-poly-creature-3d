@@ -6,11 +6,21 @@ Give the modeler a [full-size turnaround](orthographic-example.png) for shape an
 
 Look at the subject and write down its identifying features before generating. Specify exact counts per side and the locations of asymmetric marks. Keep the prompt and source roles for the handoff. Supply actual subject images to the image tool. When the brief supplies only text, the first consistent turnaround establishes the design.
 
-> Make six full-body orthographic renders of ONE [name and species] as a faceted 3D figurine. Preserve [silhouette, ratios, counts, L/R differences, face, material boundaries, surface treatment] in every view. Use broad planes, thin edge highlights and gentle contact shading, diffuse light on plain pale gray. One neutral [pose], no cropping, cast shadows, perspective, scenery or effects. Leave clear gutters. In a wide 3×2 layout show FRONT head-on, LEFT true profile with nose to screen left, BACK directly from behind, then RIGHT true profile nose right, TOP directly overhead, BOTTOM directly underneath showing [belly, soles or ventral features]. Nose down in both plan views. Show the opposite flank accurately. Match the standing baselines and the view scales. Use only short labels beneath the views.
+> Make six full-body orthographic renders of ONE [name and species]. Surface finish: [the full sentence for the chosen `finish` from the art direction table]. [Finish example] shows the finish only, never the subject. Preserve [silhouette, ratios, counts, L/R differences, face, material boundaries, surface treatment] in every view. Even diffuse light with gentle contact shading on plain pale gray. One neutral [pose], no cropping, cast shadows, perspective, scenery or effects. Leave clear gutters. In a wide 3×2 layout show FRONT head-on, LEFT true profile with nose to screen left, BACK directly from behind, then RIGHT true profile nose right, TOP directly overhead, BOTTOM directly underneath showing [belly, soles or ventral features]. Nose down in both plan views. Show the opposite flank accurately. Match the standing baselines and the view scales. Use only short labels beneath the views.
 
 For long bodies, give each profile and plan view a wide row, with the two end views together. Point both plan views left. Make the saw, tail, wings and other extremes readable. If space forces different scales, calibrate each panel separately from a common span. Never stretch a view to fill a box.
 
-Inspect silhouettes, count visible features and verify the camera by anatomy before continuing. A rear view must show the back. The underside must show the belly. Correct wrong views against the accepted ones. Preserve any original image that establishes identity.
+Check the finish at full size first. A `faceted` sheet with airbrushed gradients or curved outlines fails and needs a redraw, because the builder will make flat planes. Opposite cameras must draw mirrored outlines: FRONT with BACK, LEFT with RIGHT, TOP with BOTTOM. Inspect silhouettes, count visible features and verify the camera by anatomy before continuing. A rear view must show the back. The underside must show the belly. Correct wrong views against the accepted ones. Preserve any original image that establishes identity.
+
+## Part map
+
+The turnaround shows shape and finish. The part map tells the builder where each part begins and ends, so it can be measured inside the outline. Save it as `parts.png` on the same pixel grid as the checked turnaround.
+
+> Recolor this exact turnaround as a flat part map. Keep every outline, position and scale pixel for pixel. Fill each region with one solid color from this list: [region = hex]. No shading, facets, studs, highlights, outlines, gradients, labels or antialiased glow. Plain white background.
+
+Use 6–12 regions with a visible border in at least one view, such as head, body, belly, each kind of leg, frill, rim, horns, beak, nails and eyes. Split a leg from the body even when they share a color. Left and right copies share one region. Choose saturated, widely separated hex colors that do not have to resemble the animal.
+
+An image model may move edges. Compare the map's filled outline to the turnaround's in every view. Below 95% overlap, redraw the map. When a script is available, snap the map to the turnaround: clear pixels outside its outline and give uncovered pixels the nearest region. Snapping fixes edges only, so check that inner borders still follow the drawing. Record the colors in `parts.json`.
 
 ## 2. Build the production sheet
 

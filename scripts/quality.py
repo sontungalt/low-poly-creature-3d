@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 from statistics import median
 import sys
@@ -14,6 +15,9 @@ from silhouette import measure, thumbnails, STEMS
 
 DEFAULT_TRIANGLE_LIMIT = 9000
 MAX_TRIANGLE_LIMIT = 20000
+# Front and side decide the shape. Other panels may disagree with them slightly. Bottom only warns.
+OUTLINE_GATE = {"back": .85, "top": .85, "top_left": .85, "bottom": None, "bottom_left": None}
+SMOOTH_GROUPS = ("Eye", "Iris", "Pupil", "Glint")
 WEIGHTS = dict(V1=3, V2=2, V3=2, V4=2, V5=2, V6=1, V7=1, V8=1, V9=1)
 INSPECTIONS = ("masks_and_cameras", "silhouette_and_gaps", "face_and_eyes", "mouth_and_contacts",
                "underside_and_sides", "color_and_studs", "mesh_uv_and_scale", "delivery")
@@ -54,6 +58,30 @@ def budget(checks, plan, components=()):
             message += ". Largest parts " + ", ".join(f"{k} {n}" for k, n in costs.most_common(3))
         failures.append(message)
     return failures
+
+
+def outline(view, iou):
+    """Return (failure, warning) for one measured outline."""
+    gate = OUTLINE_GATE.get(view, .90)
+    if gate is None:
+        return None, f"{view} outline {iou:.4f} (warning only)" if iou < .85 else None
+    return (f"{view} overlap {iou:.4f} below {gate:.2f}" if iou < gate else None), None
+
+
+def finish(g, plan):
+    """The recipe must shade its surfaces the way the sheet was drawn."""
+    wanted = plan.get("finish")
+    if not wanted:
+        return []
+    allowed = set(plan.get("smooth_groups", SMOOTH_GROUPS))
+    smooth = np.asarray(g["issmooth"], dtype=bool)
+    names = np.array([re.sub(r"\.[LR]$", "", n) for n in g["groups"]])
+    counted = ~np.isin(names, list(allowed))
+    if wanted == "faceted":
+        wrong = sorted(set(names[smooth & counted]))
+        return [f"Finish is faceted but these groups are smooth: {', '.join(wrong)}"] if wrong else []
+    share = smooth[counted].mean() if counted.any() else 1
+    return [f"Finish is smooth but only {share:.0%} of the faces are"] if share < .5 else []
 
 
 def geometry(checks, plan):
@@ -142,6 +170,11 @@ def validate(plan):
         raise ValueError("List actions by name")
     if any(not text(k) or type(v) is not int or v < 0 for k, v in plan.get("part_counts", {}).items()):
         raise ValueError("Use exact component labels and nonnegative integer counts")
+    if plan.get("finish") not in (None, "faceted", "smooth"):
+        raise ValueError("finish must be faceted or smooth")
+    if "parts" in plan:
+        from regions import validate as check_parts
+        check_parts(plan["parts"])
     for key in ("studio", "rig", "glb"):
         if key in plan and type(plan[key]) is not bool:
             raise ValueError(f"{key} must be true or false")
@@ -151,7 +184,7 @@ def compact(report):
     """Keep raw measurements and review evidence on disk."""
     summary = {"status": report["status"],
                "iou": {k: round(v["iou"], 5) for k, v in report["views"].items()}}
-    for key in ("failures", "pending", "inspect", "deferred", "visual_score"):
+    for key in ("failures", "warnings", "pending", "inspect", "deferred", "visual_score"):
         if report.get(key) or (key == "visual_score" and report.get(key) is not None):
             summary[key] = report[key]
     return json.dumps(summary, separators=(",", ":"), allow_nan=False)
@@ -165,8 +198,8 @@ def preflight(g, plan_path, out):
     verts = np.asarray(g["verts"], dtype=float)
     projections = {"faces": np.asarray(g["faces"], dtype=np.int32)}
     counts = Counter(part[0] for part in g["components"])
-    failures = budget(dict(triangles=len(g["faces"]), part_counts=counts), plan, g["components"])
-    metrics, deferred = {}, []
+    failures = budget(dict(triangles=len(g["faces"]), part_counts=counts), plan, g["components"]) + finish(g, plan)
+    metrics, deferred, warnings = {}, [], []
     for key, spec in plan["views"].items():
         stem = STEMS[key]
         if stem == "Preview":
@@ -176,9 +209,20 @@ def preflight(g, plan_path, out):
         projections[stem] = verts @ np.asarray(VIEWS[stem.lower()][:2]).T
         value = measure(key, spec, plan_path.parent, projections, out)
         metrics[key] = value
-        if value["iou"] < .90:
-            failures.append(f"{key} below 0.90")
-    report = dict(status="OUTLINE_ONLY", views=metrics, deferred=deferred,
+        bad, note = outline(key, value["iou"])
+        failures += [bad] if bad else []
+        warnings += [note] if note else []
+    if "parts" in plan:
+        import regions
+        inside = regions.compare(g, plan["parts"], {k: plan["views"][k] for k in metrics}, plan_path.parent, out,
+                                 lambda view: OUTLINE_GATE.get(view, .90) is not None)
+        inside.update(parts=plan["parts"], triangles=len(g["faces"]))
+        (out / "regions.json").write_text(json.dumps(inside, indent=2)+"\n", encoding="utf-8")
+        failures += inside["failures"]
+        warnings += inside["warnings"]
+    elif metrics:
+        warnings.append("No part map. Nothing inside the outline was measured.")
+    report = dict(status="OUTLINE_ONLY", views=metrics, deferred=deferred, warnings=warnings,
                   triangles=len(g["faces"]), triangle_limit=triangle_limit(plan), failures=failures)
     (out / "outline.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
     return report
@@ -194,7 +238,7 @@ def evaluate(build, plan_path, out, review=None):
         raise ValueError("Invalid build name")
     failures = geometry(checks, plan)
     technical = bool(failures)
-    pending = []
+    pending, warnings = [], []
     if not plan["views"]:
         pending.append("No measurable reference. Supply the original or an approved turnaround.")
     token = sha256()
@@ -216,6 +260,14 @@ def evaluate(build, plan_path, out, review=None):
                     pins = measured[view]["pins"]
                     if [p["pin"] for p in pins] != spec.get("pins", []) or not all(p["ok"] for p in pins):
                         failures.append(f"{view}: unverified landmarks")
+    if "parts" in plan:
+        files.extend([root / plan["parts"]["image"], build / "regions.json"])
+        if (build / "regions.json").is_file():
+            inside = read(build / "regions.json")
+            if inside.get("parts") != plan["parts"] or inside.get("triangles") != checks.get("triangles"):
+                failures.append("Region check belongs to another model or part map")
+            failures += inside["failures"]
+            warnings += inside["warnings"]
     for spec in plan["views"].values():
         files.append(root / spec["image"])
         if "mask" in spec:
@@ -248,8 +300,9 @@ def evaluate(build, plan_path, out, review=None):
                     continue
                 result = measure(key, spec, root, bundle, out)
                 metrics[key] = result
-                if result["iou"] < .90:
-                    failures.append(f"{key} overlap {result['iou']:.4f} below 0.90")
+                bad, note = outline(key, result["iou"])
+                failures += [bad] if bad else []
+                warnings += [note] if note else []
     score, medians = None, {}
     if review:
         try:
@@ -262,7 +315,7 @@ def evaluate(build, plan_path, out, review=None):
         failures.append("Weighted score below 8.5")
     passed = not failures and not pending and score is not None
     result = dict(status="PASS" if passed else "DRAFT", evidence_id=identity, views=metrics,
-                  visual_score=score, medians=medians, failures=failures, pending=pending)
+                  visual_score=score, medians=medians, failures=failures, warnings=warnings, pending=pending)
     if technical:
         result["technical_cap"] = 5.0
     for key in ("overdraw_pixels", "subpixel_triangles"):

@@ -36,7 +36,7 @@ Use a new output folder each time. Keep the originals, the best valid pass and a
 
 1. Run the geometry pins and [outline check](build.md#fast-mode) first for orthographic views. Fix failed silhouettes before baking. If scores stall, check orientation, mask edges and incompatible reference dimensions. Preserve every view and record conflicts. Match the camera and render `--clay --views --quiet`. Run the first command below against the clay directory. This provides early outline and mesh checks. Clay and draft always return DRAFT. Resolve the largest silhouette errors, negative spaces and contacts before baking.
 2. Run `--draft --views --quiet` and review the face, materials and feature list. Fix the design or recipe itself, then regenerate. Keep changes targeted. For each final candidate run a full bake with `--views --quiet --plan PATH_TO_PLAN` and requested outputs. Reopen files, check requested poses and motion extremes, and check the actual candidate. With `--mode` the technical check is automatic. Read `evidence/quality.json` and copy `evidence/review-template.json` for this candidate. Skip the separate first command on that candidate.
-3. Check the summary and inspect the corresponding fields in `quality.json` and `checks.json` as needed. Inspect all overlap images, rendered angles, 64 and 128 px silhouettes, neutral and close-up views. Confirm every mask before trusting its score. Record **intersection over union (IoU) ≥ 0.90 independently in each measured view**. Orange means missing model area, blue means excess and white means agreement. The tool fits bounding centers and one uniform scale using the longer reference span. It includes model overhangs. Inspect actual outline changes and gaps even above 0.90. A few accurate landmarks cannot establish a percentage match for the whole model.
+3. Check the summary and inspect the corresponding fields in `quality.json` and `checks.json` as needed. Inspect all overlap images, rendered angles, 64 and 128 px silhouettes, neutral and close-up views. Confirm every mask before trusting its score. Record intersection over union (IoU) for each measured view against its [gate](#outline-gates). Orange means missing model area, blue means excess and white means agreement. The tool fits bounding centers and one uniform scale using the longer reference span. It includes model overhangs. Inspect actual outline changes and gaps even above 0.90. A few accurate landmarks cannot establish a percentage match for the whole model.
 4. Repair hard failures first. For a clear mesh, correct the worst high-weight visual discrepancy. Re-render, remeasure all views for regressions and obtain fresh feedback. Keep looping until all requirements pass. A failed review is a request to improve the model, never an invitation to raise the grades. If blocked by irreconcilable references, unavailable tools or review access, a user stop or a real resource limit, retain the best **DRAFT**, state the exact blocker and remaining errors and resume from there. Never call a draft final.
 
 ```sh
@@ -45,6 +45,26 @@ python -B scripts/quality.py work/candidate01 work/sheets/plan.json --review wor
 ```
 
 The first command intentionally returns exit 1. Copy `check01/review-template.json` to `review01.json` outside the build. Complete it from real observations and fresh independent responses. The second command recomputes the checks. Exit 0 means PASS, 1 means DRAFT, and 2 means invalid input. Inspect the output even when a command returns nonzero. An empty `"views": {}` enables diagnostics and thumbnails for a missing reference and always blocks approval. The evidence ID changes when the build, plan, measured views, supporting sources or required renders change. Re-run the decision on the unchanged files immediately before delivery. Only the current decision counts.
+
+## Outline gates
+
+| Views | Required IoU |
+| --- | --- |
+| front, side, opposite, preview | 0.90 |
+| back, top, top_left | 0.85 |
+| bottom, bottom_left | Warning only |
+
+Front and side decide the shape, because generated sheets rarely agree perfectly from every angle. `prepare.py` reports panels that cannot all be satisfied. Opposite cameras must draw mirrored outlines, and the top view's width over length must agree with the front and side. Ask for one sheet correction. If a conflict remains, follow front and side, and record it.
+
+## Inside the outline
+
+A perfect outline can still hide a wrong leg, frill or belly. With a part map in the plan, every outline run also casts the recipe's faces onto the sheet and scores each region against the map. A region needs a match of at least 0.80 in every gated view. Misses in the bottom view only warn. Shifts under 1% of the span are ignored, and regions under 2% of a view are left to pins and inspection.
+
+Each `*-regions.png` shows the sheet on the left and the model on the right, with misplaced areas in red stripes. A failure also gives the built area relative to the drawing. `regions.json` adds `move_percent`, the shift [right, down] that would align the region's center. Without a part map the run warns that nothing inside the outline was measured. Never recolor the map or widen a region's `match` list to pass.
+
+The check also enforces the plan's `finish`. A `faceted` plan rejects smooth-shaded faces outside `smooth_groups` (default Eye, Iris, Pupil and Glint).
+
+Front, Side, Opposite, Back, Top and Bottom use flat white light and no display curve, so their colors compare directly with the sheet. Preview keeps the studio lighting. Judge color on the even views.
 
 ## Required evidence
 

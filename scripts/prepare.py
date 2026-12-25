@@ -9,7 +9,31 @@ from PIL import Image
 from contact import sheet
 from fit import VIEWS, frame
 from quality import DEFAULT_TRIANGLE_LIMIT, read, validate
-from silhouette import target
+from silhouette import mirrored, target
+import regions
+
+
+def conflicts(masks):
+    """List panels that no single model can satisfy together, before any geometry exists."""
+    found = []
+    for a, b, vertical in (("front", "back", False), ("side", "opposite", False), ("top", "bottom", False),
+                           ("top_left", "bottom_left", True)):
+        if a in masks and b in masks:
+            score = mirrored(masks[a], masks[b], vertical)
+            if score < .92:
+                found.append(f"{a} and {b} should be mirrored outlines but overlap {score:.3f}")
+    spans = {}
+    for view, pixels in masks.items():
+        ys, xs = pixels.nonzero()
+        spans[view] = (int(xs.max()-xs.min()+1), int(ys.max()-ys.min()+1))
+    plan = spans.get("top") or (spans["top_left"][::-1] if "top_left" in spans else None)
+    if plan and "front" in spans and "side" in spans:
+        # Width over length from above must equal front width over side length at one height.
+        front, side = spans["front"], spans["side"]
+        ratio = (plan[0]/plan[1]) / ((front[0]/front[1]) / (side[0]/side[1]))
+        if abs(ratio-1) > .06:
+            found.append(f"top is {abs(ratio-1):.0%} too {'wide' if ratio > 1 else 'narrow'} for front and side")
+    return found
 
 
 def prepare(fit, brief, out, image=None, background=None):
@@ -24,8 +48,16 @@ def prepare(fit, brief, out, image=None, background=None):
     plan.setdefault("triangle_limit", DEFAULT_TRIANGLE_LIMIT)
     if plan.get("actions"):
         plan.setdefault("rig", True)
-    validate(plan)
-    masks, groups = {}, set()
+    parts_file = fit.parent / "parts.json"
+    parts = brief.get("parts") or (read(parts_file) if parts_file.is_file() else None)
+    if parts:
+        drawn = parts.get("finish", "faceted")
+        if brief.get("finish", drawn) != drawn:
+            raise ValueError(f"The sheet is drawn {drawn} but the brief asks for {brief['finish']}. Match them first.")
+        plan["finish"] = drawn
+        plan["parts"] = {k: parts[k] for k in ("image", "background", "regions") if k in parts}
+    plan.setdefault("finish", "faceted")
+    masks, sources, groups = {}, {}, set()
     for view, row in panels.items():
         frame(row)
         spec = {k: row[k] for k in ("box", "background", "threshold", "connected", "mask", "image")
@@ -37,12 +69,20 @@ def prepare(fit, brief, out, image=None, background=None):
         if not spec.get("image"):
             raise ValueError(f"Missing {view} image. Supply --image or put image paths in fit.json")
         masks[view] = target(spec, fit.parent)
+        plan["views"][view] = dict(spec)
         for field in ("image", "mask"):
             if field in spec:
-                spec[field] = os.path.relpath(fit.parent / spec[field], out)
-        plan["views"][view] = spec
+                plan["views"][view][field] = os.path.relpath(fit.parent / spec[field], out)
+        sources[view] = spec
         for pin in row.get("pins", []):
             groups.update(pin[0].split("|"))
+    aligned = {}
+    if parts:
+        aligned, problems = regions.check_map(plan["parts"], sources, fit.parent)
+        if problems:
+            raise ValueError("Redraw the part map. " + "; ".join(problems))
+        plan["parts"]["image"] = os.path.relpath(fit.parent / parts["image"], out)
+    validate(plan)
     # Source paths in the brief, like paths in fit.json, are relative to the sheet folder.
     plan["sources"] = [os.path.relpath((fit.parent / p).resolve(strict=True), out)
                        for p in brief.get("sources", [])]
@@ -57,7 +97,8 @@ def prepare(fit, brief, out, image=None, background=None):
     for name, data in (("fit", pins), ("plan", plan)):
         (out / (name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     return dict(views=list(panels), groups=sorted(groups - {"background"}),
-                triangle_limit=plan["triangle_limit"], inspect="masks.png", plan="plan.json")
+                triangle_limit=plan["triangle_limit"], finish=plan["finish"], part_map_overlap=aligned,
+                conflicts=conflicts(masks), inspect="masks.png", plan="plan.json")
 
 
 def main():

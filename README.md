@@ -12,7 +12,8 @@ Turn a creature brief into reference sheets, a low-poly Blender model and a rig 
 
 **Every model starts unreviewed.** The builder requires a full [review and repair loop](references/quality.md) in both standard and Fast Mode. Claude fixes failures, renders a new candidate and checks it again. A build is ready only when all of these hold.
 
-- **At least 90% silhouette overlap per measured view.** The checker projects the actual triangles. Orange shows missing shape, blue shows excess. A few accurate landmarks cannot substitute for the full outline.
+- **Every part checked inside the outline.** Codex draws a flat part map with the turnaround. The builder compares each region with it before baking, so a wrong leg or belly cannot hide behind a good outline.
+- **At least 90% silhouette overlap from the front and sides, 85% from the back and top.** The bottom view only warns. The checker projects the actual triangles. Orange shows missing shape, blue shows excess. A few accurate landmarks cannot substitute for the full outline.
 - **Correct features and clean geometry.** Inspect both sides, the underside, neutral colors, mouth, eyes, face close-ups and small silhouettes. Check exact counts, contacts, folded surfaces, maps and requested files.
 - **At least 8.5/10 from independent review.** Three blind reviewers score the same evidence. The checker uses the median for each criterion. A missing reviewer, stale evidence or failed check keeps the candidate in DRAFT.
 
@@ -110,7 +111,7 @@ Keep the approved references, reuse measurements and lighting, and check every v
 | Balanced (Codex default) | Regular builds | 640 px | 2K |
 | Ultra | Detailed material work | 768 px | 4K |
 
-The requested texture size in the plan wins. Every mode uses the same 90% per-view requirement, technical checks and three blind reviews with an 8.5/10 threshold. The [build command](references/build.md#fast-mode) checks silhouettes and supplied pins before baking. It reuses UVs and lighting on paint edits, writes an inspection sheet and withholds review requests while technical failures remain.
+The requested texture size in the plan wins. Every mode uses the same outline and region gates, technical checks and three blind reviews with an 8.5/10 threshold. The [build command](references/build.md#fast-mode) checks silhouettes and supplied pins before baking. It reuses UVs and lighting on paint edits, writes an inspection sheet and withholds review requests while technical failures remain.
 
 On a Kitsune color edit, three paired trials reduced median **bake time from 38.85 to 7.37 seconds** with identical UVs and maps. The compact overview used an estimated **76% fewer image tokens**. These are individual stages. See the [benchmark method and limitations](references/performance.md), session usage tool and optional Studio playtest adapter. Run `python verify_release.py` in a checkout to test source and packaged builds. Set `TEST_BLENDER` to an absolute Blender executable to include the CPU render and export test.
 

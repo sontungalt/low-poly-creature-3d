@@ -145,6 +145,14 @@ class Workflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             check("e", [])
 
+    def test_bake_limit_stops_before_another_bake(self):
+        self.cache.mkdir()
+        row = json.dumps(dict(stage="final", timings=dict(bake=20.0)))
+        (self.cache / "history.jsonl").write_text((row + "\n") * 3)
+        with patch("bake.bake", side_effect=AssertionError("baked past the limit")):
+            info = self.invoke("fourth", fail=True)
+        self.assertEqual(info["next"], "stop_and_report")
+
     def test_corrupt_entry(self):
         self.invoke("one", "--outline")
         next(self.cache.glob("outline/*/outline.json")).write_text("{}")

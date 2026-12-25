@@ -60,7 +60,7 @@ python -B scripts/prepare.py work/fox/sheets/fit.json --brief '{"brief":"White f
 python -B scripts/build.py work/fox/design.py --mode turbo --plan work/fox/ref/plan.json --outline --out work/fox/shape1
 ```
 
-Panel and source paths are relative to the input fit file. For older boxes add `--image PATH` and, for opaque art, `--background RRGGBB` sampled from the sheet. Inspect masks.png before freezing. Reconcile group names in the new fit.json without dropping pins. Keep all views. The plan automatically checks those pins in mode builds. The CPU outline sheet pairs each flat preview with its silhouette. Orange marks missing area and blue marks excess. Inspect the full files when needed.
+Panel and source paths are relative to the input fit file. For older boxes add `--image PATH` and, for opaque art, `--background RRGGBB` sampled from the sheet. Inspect masks.png before freezing. A `parts.json` beside the fit file is picked up automatically. Preparation stops if the part map overlaps its turnaround by less than 95% or its finish differs from the brief. It also lists `conflicts` between panels. Reconcile group names in the new fit.json and parts.json without dropping pins or regions. Keep all views. The plan automatically checks those pins in mode builds. The CPU outline sheet pairs each flat preview with its silhouette. Orange marks missing area and blue marks excess. Inspect the full files when needed.
 
 ### Surface paint
 
@@ -78,7 +78,7 @@ For deterministic recipes set `BAKE_INPUTS = []` if self-contained or list **all
 
 ### Manual compatibility
 
-`--outline --plan` projects the recipe without Blender, UVs or baking. It writes `outline.json` and overlap images. Exit 1 means a projected view is below 0.90 or a part count or triangle budget failed. Exit 0 only clears these preliminary checks. Check deferred portraits with clay and the actual lens. A full build with `--plan` repeats the guard on the current geometry before baking. Clay and draft remain available for diagnosis. Existing manual builds without a plan still work. Only [final verification](quality.md) can issue PASS.
+`--outline --plan` projects the recipe without Blender, UVs or baking. It writes `outline.json` and overlap images. Exit 1 means a projected view is below its [gate](quality.md#outline-gates), a part sits in the wrong place, the finish differs from the sheet, or a part count or triangle budget failed. Exit 0 only clears these preliminary checks. Check deferred portraits with clay and the actual lens. A full build with `--plan` repeats the guard on the current geometry before baking. Clay and draft remain available for diagnosis. Existing manual builds without a plan still work. Only [final verification](quality.md) can issue PASS.
 
 Use `--quiet` on fit and quality to keep full results in their JSON files. On build, `--quiet` saves verbose bake and Blender output to `build.log`. On failure inspect its tail. Check `checks.json` and the images themselves. Use `--clay --views --quiet` for a neutral preview before the texture draft. Keep requested motion and export checks in the final. The optional `--glb` is rest pose only.
 

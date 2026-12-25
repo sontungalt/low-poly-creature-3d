@@ -8,6 +8,17 @@ Use the [two-sheet prompts and checks](production.md) for new designs. Start wit
 
 Keep the default animal stud-free. When surface studs are explicitly requested, apply [the studded animal references](studded-animals.md) to every view and the final model.
 
+## Surface finish
+
+The sheets and the build share one `finish` value. Record it in `parts.json`, copy it into the plan, and never let the two disagree. Settle a mismatch by redrawing the sheet or changing the value before geometry starts, never by asking reviewers to overlook it.
+
+| `finish` | Say this in the sheet prompt | Build this |
+| --- | --- | --- |
+| `faceted` (default) | Flat-shaded low-poly game model. Every plane is one even tone with a crisp straight edge against its neighbor, like the attached finish example. Outlines are chains of short straight segments. About 5–12 planes across each main mass, larger on broad areas and smaller at bends. No smooth gradients, clay, vinyl, plush or rounded toy surfaces. | Flat faces on every shell. Smooth shading only on groups listed in `smooth_groups`, normally the eyes. Even, planar quads without long slivers. |
+| `smooth` (only on request) | Smooth rounded surfaces with soft gradients and clean seams between parts. | Smooth faces on organic shells and hard edges between parts. |
+
+Attach [finish.png](finish.png) to the turnaround prompt as a finish reference only for `faceted`. Studs sit on top of either finish and never replace it.
+
 ## Triangle budgets
 
 Count the whole creature. Use the upper end of the appropriate range for `triangle_limit` unless the brief gives a budget. Smaller counts are fine when the shape and motion hold up.

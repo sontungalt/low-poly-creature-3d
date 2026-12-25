@@ -1,6 +1,6 @@
 """Blender back end for build.py. Only runs inside a fresh background process."""
 
-import sys, json, runpy, bpy, bmesh, numpy as np
+import contextlib, sys, json, runpy, bpy, bmesh, numpy as np
 from pathlib import Path
 from collections import Counter
 from math import pi, radians, sin, cos
@@ -329,6 +329,31 @@ if clay:
             lamp.data.energy *= 0.62 if lamp.name in ("Key", "Softbox") else 0.16
 
 
+@contextlib.contextmanager
+def even_light(fill=False):
+    """White review light without the display curve, so colors compare directly with the sheet.
+    fill adds the flat, shadowless light of a turnaround. The saved studio is restored."""
+    lamps = [(o.data, o.data.color.copy(), o.data.energy) for o in studio.objects if o.type == "LIGHT"]
+    world = bg.inputs[0].default_value[:], bg.inputs[1].default_value
+    settings = sc.view_settings
+    previous = settings.view_transform, settings.look, fl.hide_render
+    try:
+        fl.hide_render = True
+        settings.look = "None"
+        settings.view_transform = "Standard"
+        for data, _, energy in lamps:
+            data.color = (1, 1, 1)
+            data.energy = energy * (.05 if fill else .30)
+        bg.inputs[0].default_value = (1, 1, 1, 1)
+        bg.inputs[1].default_value = .85 if fill else .45
+        yield
+    finally:
+        settings.view_transform, settings.look, fl.hide_render = previous
+        for data, color, energy in lamps:
+            data.color, data.energy = color, energy
+        bg.inputs[0].default_value, bg.inputs[1].default_value = world
+
+
 def camera(label, yaw, pitch, ortho=False):
     y = radians(yaw)
     a = radians(pitch)
@@ -404,7 +429,8 @@ if opts["views"]:
     view_size = 512 if clay else 448 if draft else 840
     for title, yaw, pitch in [("Front", 0, 0), ("Side", 90, 0), ("Opposite", -90, 0),
                               ("Back", 180, 0), ("Top", 0, 90), ("Bottom", 0, -90)]:
-        shoot(camera(title, yaw, pitch, True), yaw, title, view_size)
+        with contextlib.nullcontext() if clay else even_light(fill=True):
+            shoot(camera(title, yaw, pitch, True), yaw, title, view_size)
 hero = camera("Portrait", opts["yaw"], opts["pitch"], opts["lens"] == 0)
 shoot(hero, opts["yaw"], "Preview", opts["preview"] if clay or draft else 1200)
 np.savez_compressed(out / "projections.npz", **projections)
@@ -412,15 +438,9 @@ np.savez_compressed(out / "projections.npz", **projections)
 
 def review_renders():
     # Temporary neutral lighting and close-ups. Do not change the saved studio.
-    previous = (sc.camera, sc.render.filepath, sc.render.resolution_x, sc.cycles.samples, fl.hide_render)
-    lamps = [(lamp.data, lamp.data.color.copy()) for lamp in studio.objects if lamp.type == "LIGHT"]
-    world_color = bg.inputs[0].default_value[:]
+    previous = (sc.camera, sc.render.filepath, sc.render.resolution_x, sc.cycles.samples)
     tmp = None
     try:
-        fl.hide_render = True
-        for light_data, _ in lamps:
-            light_data.color = (1, 1, 1)
-        bg.inputs[0].default_value = (0.55, 0.55, 0.55, 1)
         sc.render.resolution_x = sc.render.resolution_y = opts["preview"] if draft else 960
         sc.cycles.samples = 5 if draft else 12
         def capture(stem):
@@ -438,11 +458,8 @@ def review_renders():
                 tmp.rotation_euler = (-axis).to_track_quat("-Z", "Y").to_euler()
                 capture(label)
     finally:
-        sc.camera, sc.render.filepath, res, sc.cycles.samples, fl.hide_render = previous
+        sc.camera, sc.render.filepath, res, sc.cycles.samples = previous
         sc.render.resolution_x = sc.render.resolution_y = res
-        for light_data, color in lamps:
-            light_data.color = color
-        bg.inputs[0].default_value = world_color
         if tmp:
             data = tmp.data
             bpy.data.objects.remove(tmp, do_unlink=True)
@@ -450,7 +467,8 @@ def review_renders():
 
 
 if opts["views"] and not clay:
-    review_renders()
+    with even_light():
+        review_renders()
 
 
 def save_and_verify():
