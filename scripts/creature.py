@@ -3,12 +3,18 @@
 from math import tau
 
 import numpy as np
+from scipy.spatial import ConvexHull
 
-from shapes import align, bone, form, unit
+from shapes import align, bone, form, g, mesh, skin, unit, vec
 
 
-def sections(label, rows, material, driver=None, *, scale=1, n=12, power=.88):
-    """Loft one mass from increasing (z, minX, maxX, frontY, rearY) rows in H units."""
+def sections(label, rows, material, driver=None, *, scale=1, n=12, power=.88, axis="z", skew=0, egg=0):
+    """Loft one mass from increasing (z, minX, maxX, frontY, rearY) rows in H units.
+
+    axis="y" takes (y, minX, maxX, minZ, maxZ) rows for long bodies, axis="x" takes (x, minY, maxY, minZ, maxZ).
+    skew in degrees slants every section diagonally, as in a horn that leans both out and forward.
+    egg from -.5 to .5 moves the widest point along the section's second axis (+ is back, or up for axis="y").
+    """
     p = np.asarray(rows, dtype=float)
     if (p.ndim != 2 or p.shape[1] != 5 or len(p) < 2 or not np.isfinite(p).all()
             or not np.isfinite([scale, power]).all() or min(scale, power) <= 0
@@ -17,8 +23,108 @@ def sections(label, rows, material, driver=None, *, scale=1, n=12, power=.88):
     z, left, right, front, rear = (p * scale).T
     if np.any(np.diff(z) <= 0) or np.any(right <= left) or np.any(rear <= front):
         raise ValueError("Use ascending heights and positive cross sections")
-    rings = zip(z, (right-left)/2, (rear-front)/2, (left+right)/2, (rear+front)/2)
-    form(label, (0, 0, 0), rings, material, driver, n, power)
+    if abs(egg) > .5:
+        raise ValueError("Use egg from -.5 to .5")
+    flip = -1 if axis == "y" else 1     # Keep the turned loft right handed.
+    rings = zip(z, (right-left)/2, (rear-front)/2, (left+right)/2, flip*(rear+front)/2)
+    turn = {"z": np.eye(3), "y": np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]]),
+            "x": np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]])}[axis]
+    form(label, (0, 0, 0), rings, material, driver, n, power, R=turn, skew=np.radians(flip*skew), egg=flip*egg)
+
+
+def fan(label, hub, spokes, material, driver=None, *, scale=1, thick=.05, rim=.06, nearest=-np.inf, border=None):
+    """Plate of straight spokes, such as a frill, crest or sail.
+
+    hub is (x, z). spokes are ordered (degrees, inner radius, outer radius, inner y, outer y) as seen from the front,
+    0 toward the animal's left and 90 up. y is the front surface and thick the depth behind it.
+    nearest trims the plate flat at that y, for a hidden inner end that would poke out forward.
+    rim is the border width and border its (group, material), edge and back included.
+    """
+    spokes = np.asarray(spokes, float)
+    if len(spokes) < 4 or spokes.shape[1:] != (5,) or np.any(spokes[:, 2] <= spokes[:, 1]) or min(thick, rim, scale) <= 0:
+        raise ValueError("Use four or more spokes of five values, a positive thickness and a positive rim")
+    loops = []
+    for degrees, r0, r1, y0, y1 in spokes:
+        a, inner = np.radians(degrees), max(r0+.3*(r1-r0), r1-rim)
+        bend = r0+(nearest-y0)/(y1-y0)*(r1-r0) if y0 < nearest < y1 else r0
+        steps = [r0, bend if r0 < bend < inner else r0+.5*(inner-r0), inner, r1]
+        front = [vec([hub[0]+r*np.cos(a), max(nearest, y0+(y1-y0)*(r-r0)/(r1-r0)), hub[1]+r*np.sin(a)])*scale for r in steps]
+        loops.append(front + [p+vec([0, thick*scale, 0]) for p in reversed(front)])
+    before = len(g["faces"])
+    skin(label, loops, material, driver)
+    if border:
+        # Each strip between two spokes has eight quads. 2 to 4 are the outer rim and 7 is the seat edge.
+        sides = 2*len(loops[0])*(len(loops)-1)
+        for n in range(before, len(g["faces"])):
+            if n-before >= sides or (n-before)//2 % len(loops[0]) in (2, 3, 4, 7):
+                g["groups"][n], g["mats"][n] = border
+
+
+def hull(label, points, material, driver=None, *, scale=1):
+    """Smallest convex solid around points, for horns, claws and teeth that lean in two directions."""
+    points = np.asarray(points, float)*scale
+    solid = ConvexHull(points)
+    used, faces = np.unique(solid.simplices, return_inverse=True)
+    faces, points = faces.reshape(-1, 3), points[used]
+    a, b, c = points[faces].transpose(1, 0, 2)
+    inward = np.einsum("ij,ij->i", np.cross(b-a, c-a), solid.equations[:, :3]) < 0
+    faces[inward] = faces[inward, ::-1]
+    mesh(label, points, faces, material, driver)
+
+
+def surface(group, start, direction, scale=1):
+    """Outermost point of a group on the line from start along direction, all in H units."""
+    start, d = vec(start), unit(direction)
+    tri = np.asarray(g["verts"])[np.asarray(g["faces"])[[k == group for k in g["groups"]]]]/scale
+    p, e1, e2 = tri[:, 0], tri[:, 1]-tri[:, 0], tri[:, 2]-tri[:, 0]
+    h = np.cross(d, e2)
+    size = np.einsum("ij,ij->i", e1, h)
+    size = np.where(abs(size) < 1e-12, np.nan, size)
+    q = np.cross(start-p, e1)
+    u, w = np.einsum("ij,ij->i", start-p, h)/size, q @ d/size
+    along = (np.einsum("ij,ij->i", e2, q)/size)[(u >= 0) & (w >= 0) & (u+w <= 1)]
+    if not len(along):
+        raise ValueError(f"The line misses {group}")
+    return start+d*along.max()
+
+
+def outside(group, center, point, sink=0, scale=1):
+    """The point, moved away from center until at most sink deep in the group. For nails and spikes, in H units."""
+    center, point = vec(center), vec(point)
+    hit = surface(group, center, point-center, scale)-unit(point-center)*sink
+    return hit if np.linalg.norm(hit-center) > np.linalg.norm(point-center) else point
+
+
+def eye(side, center, yaw, width, height, driver=None, *, scale=1, look=(-.38, 0), seat=None):
+    """Layered eye for side "L" or "R": dark rim, white, iris, pupil and glint, stacked so every layer shows.
+
+    center is the left eye. yaw turns it from straight ahead (0) toward the animal's side (90 degrees).
+    seat names the group, usually the head, that gets a flat socket behind the eye, so the eye stays where it was drawn.
+    Materials are lash, sclera, iris, pupil and glint. look shifts iris and pupil toward the nose and up.
+    """
+    s = {"L": 1, "R": -1}[side]
+    a = np.radians(yaw)
+    out, up, face = vec([np.cos(a), np.sin(a), 0]), vec([0, 0, 1]), vec([np.sin(a), -np.cos(a), 0])
+    mirror = np.diag([s, 1, 1])
+    R = mirror @ np.column_stack([out, up, face])
+    r = max(width, height)/2
+    center = vec(center)
+    if seat:
+        own = {v for f, k in zip(g["faces"], g["groups"]) if k == seat for v in f}
+        for v in own:
+            d = mirror @ np.asarray(g["verts"][v])/scale-center
+            reach = np.hypot(d @ out/width, d @ up/height)*2
+            extra = d @ face-(-.1+max(0, reach-1.1)*.5)*r        # Flat behind the eye, rising again around it.
+            if reach < 2 and d @ face > -r and extra > 0:
+                g["verts"][v] = (mirror @ (center+d-face*extra)*scale).tolist()
+    for name, material, size, shift, low, high in (
+            ("Rim eye", "lash", 1, 0, -.30, .07), ("Eye", "sclera", .90, 0, -.15, .11),
+            ("Iris", "iris", .74, .6, -.12, .15), ("Pupil", "pupil", .50, 1, -.10, .19),
+            ("Glint", "glint", .17, None, .05, .23)):
+        x, z = (look[0]-.10, look[1]+.27) if shift is None else (look[0]*shift, look[1]*shift)
+        c = mirror @ (center + out*x*width/2*1.2 + up*z*height/2*1.2)
+        rows = [(d*r*scale, k*size*width/2*scale, k*size*height/2*scale) for d, k in ((low, .96), (high-.03, 1), (high, .8))]
+        form(f"{name}.{side}", c*scale, rows, material, driver, n=16, pow=1, R=R, sm=True)
 
 
 # Each entry names the segments between successive measured joint centers.

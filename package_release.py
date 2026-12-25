@@ -49,7 +49,7 @@ def packages():
         "scripts/bake.py", "scripts/build.py", "scripts/creature.py", "scripts/scene.py",
         "scripts/shapes.py", "scripts/requirements.txt", "scripts/test_fast.py",
         "scripts/fit.py", "scripts/test_fit.py", "scripts/compare.py", "references/matching.md",
-        "scripts/regions.py", "scripts/test_regions.py", "scripts/exploded.py", "scripts/test_exploded.py", "scripts/quality.py", "scripts/silhouette.py", "scripts/test_quality.py", "references/quality.md",
+        "scripts/regions.py", "scripts/test_regions.py", "scripts/exploded.py", "scripts/test_exploded.py", "scripts/draft.py", "scripts/test_draft.py", "scripts/quality.py", "scripts/silhouette.py", "scripts/test_quality.py", "references/quality.md",
     )
     yield BUILDER, {
         **shared,

@@ -62,6 +62,16 @@ python -B scripts/build.py work/fox/design.py --mode turbo --plan work/fox/ref/p
 
 Panel and source paths are relative to the input fit file. For older boxes add `--image PATH` and, for opaque art, `--background RRGGBB` sampled from the sheet. Inspect masks.png before freezing. A `parts.json` beside the fit file is picked up automatically. Preparation stops if the part map overlaps its turnaround by less than 95% or its finish differs from the brief. An `exploded.json` there adds the [part checks](quality.md#one-part-at-a-time), and an `approved.png` joins the reviewers' sources. Preparation also lists `conflicts` between panels. Reconcile group names in the new fit.json and parts.json without dropping pins or regions. Keep all views. The plan automatically checks those pins in mode builds. The CPU outline sheet pairs each flat preview with its silhouette. Orange marks missing area and blue marks excess. Inspect the full files when needed.
 
+### First draft from the drawings
+
+`python -B scripts/draft.py SHEETS --name NAME --out DESIGN.py` needs `exploded.json`, `parts.json` and a `fit.json` with an `anchor` for the front, side and top views. The recipe it writes is a normal file to edit, and it never overwrites one. These helpers in `creature.py` do the work and are also useful by hand:
+
+- `sections(..., axis, skew, egg, power)` for bodies, heads and limbs. `axis="y"` runs a loft from nose to tail. `skew` leans a section diagonally, `egg` moves its widest point, and `power` goes from square (0.5) to diamond (1.4). None of them change the front or side outline.
+- `fan(...)` for a frill, crest or sail, made of straight spokes that fold where their depths differ, with an optional `border` rim.
+- `hull(...)` for horns, claws and teeth that lean two ways.
+- `eye(..., seat="Head")` for a layered eye at its drawn place, with a flat socket pressed into the head behind it. `surface(...)` finds the point where a nostril touches a part, and `outside(...)` lifts a buried nail or spike to the surface.
+- `paint = dress(...)` colors each face from the drawings and paints the exact drawn color borders. Keep it as the last geometry step.
+
 ### Surface paint
 
 Start with the standard markings, emission and stud helpers. For complex custom work define `paint(ctx)` in the recipe. Edit the NumPy arrays `rgb`, `emit` (0–255) and `rough` (0–1) in place. Read positions `P` divided by the recipe scale `S` (default 1), surface and face normals `n` and `fn`, occlusion `ao`, selectors `tag` and `mat`, and `recipe`. Return a dict with the actual `stud_bevel_pixels` count when painting studs. Protect eyes and other focal details. For fine edges use `SUPERSAMPLE = 2` on final maps up to 2048. This increases time and memory.

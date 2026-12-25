@@ -9,7 +9,7 @@ from fit import VIEWS, project
 from silhouette import target
 
 DRIFT = .95     # lowest outline overlap between the part map and its turnaround
-MATCH = .85     # lowest score for one region in one gated view
+MATCH = .90     # lowest score for one region in one gated view
 SMALL = .02     # regions below this share of a view are left to pins and the eye
 UNKNOWN = (90, 90, 100)
 
@@ -87,11 +87,10 @@ def assign(groups, mats, regions):
     mats = np.asarray(mats)
     index = np.full(len(plain), -2)
     for i, (name, row) in enumerate(regions.items()):
-        for label in row["match"]:
-            hit = (plain == label) | (mats == label)
-            if not hit.any():
-                raise ValueError(f"Region {name} names {label}, which the recipe does not use")
-            index[hit] = i
+        hit = np.isin(plain, row["match"]) | np.isin(mats, row["match"])
+        if not hit.any():
+            raise ValueError(f"Region {name} names {', '.join(row['match'])}, which the recipe does not use")
+        index[hit] = i
     if (index == -2).any():
         raise ValueError(f"No region covers {sorted(set(plain[index == -2]))}")
     return index

@@ -22,22 +22,24 @@ You need three tools: **one coding agent** (Claude Code or Codex), **AI image ge
 ![Exploded diagram of Emberback with each part drawn apart from the front and the left](references/exploded-example.png)
 
 1. **ChatGPT draws the reference as an exploded diagram.** Picture a sword laid out as blade, guard, grip and pommel. Every part of the creature is drawn apart, from the front and the left, beside the normal six-view turnaround. The [prompt](references/production.md#exploded-diagram) works in Codex or a normal ChatGPT chat.
-2. **The agent builds one part at a time.** It lays the outline of its part over the picture, fixes the part until it matches, then starts the next one.
-3. **The checker compares the whole creature** with the turnaround before any texture is baked. Independent reviewers score the finished model.
+2. **A script writes the first draft.** `draft.py` measures the drawings and writes a complete model recipe in seconds, with every part sized, placed and colored.
+3. **The agent repairs one part at a time.** It lays the outline of its part over the picture, fixes the part until it matches, then starts the next one.
+4. **The checker compares the whole creature** with the turnaround before any texture is baked. Independent reviewers score the finished model.
 
 ```sh
+python -B scripts/draft.py work/fox/sheets --name Fox --out work/fox/design.py
 python -B scripts/exploded.py work/fox/design.py work/fox/sheets/exploded.json --out work/fox/parts-01
 ```
 
-The command prints the parts that match and the `next` one to build or fix.
+The second command prints the parts that match and the `next` one to build or fix.
 
 ## When is a model finished?
 
 **Every model starts unreviewed.** The builder requires a full [review and repair loop](references/quality.md) in both standard and Fast Mode. Claude fixes failures, renders a new candidate and checks it again. A build is ready only when all of these hold.
 
-- **Every part matched to its own drawing.** With an exploded diagram, each part needs 85% overlap with its picture before the bake.
+- **Every part matched to its own drawing.** With an exploded diagram, each part needs 90% overlap with its picture before the bake.
 - **Every part checked inside the outline.** Codex draws a flat part map with the turnaround. The builder compares each region with it before baking, so a wrong leg or belly cannot hide behind a good outline.
-- **At least 90% silhouette overlap from the front and sides, 85% from the back and top.** The bottom view only warns. The checker projects the actual triangles. Orange shows missing shape, blue shows excess. A few accurate landmarks cannot substitute for the full outline.
+- **At least 90% silhouette overlap from the front, sides, back and top.** The bottom view only warns. The checker projects the actual triangles. Orange shows missing shape, blue shows excess. A few accurate landmarks cannot substitute for the full outline.
 - **Correct features and clean geometry.** Inspect both sides, the underside, neutral colors, mouth, eyes, face close-ups and small silhouettes. Check exact counts, contacts, folded surfaces, maps and requested files.
 - **At least 8.5/10 from independent review.** Three blind reviewers score the same evidence. The checker uses the median for each criterion. A missing reviewer, stale evidence or failed check keeps the candidate in DRAFT.
 

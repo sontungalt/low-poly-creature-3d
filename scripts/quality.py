@@ -15,8 +15,8 @@ from silhouette import measure, thumbnails, STEMS
 
 DEFAULT_TRIANGLE_LIMIT = 9000
 MAX_TRIANGLE_LIMIT = 20000
-# Front and side decide the shape. Other panels may disagree with them slightly. Bottom only warns.
-OUTLINE_GATE = {"back": .85, "top": .85, "top_left": .85, "bottom": None, "bottom_left": None}
+# Every view needs .90. Bottom only warns.
+OUTLINE_GATE = {"bottom": None, "bottom_left": None}
 SMOOTH_GROUPS = ("Eye", "Iris", "Pupil", "Glint")
 WEIGHTS = dict(V1=3, V2=2, V3=2, V4=2, V5=2, V6=1, V7=1, V8=1, V9=1)
 INSPECTIONS = ("masks_and_cameras", "silhouette_and_gaps", "face_and_eyes", "mouth_and_contacts",
@@ -64,7 +64,7 @@ def outline(view, iou):
     """Return (failure, warning) for one measured outline."""
     gate = OUTLINE_GATE.get(view, .90)
     if gate is None:
-        return None, f"{view} outline {iou:.4f} (warning only)" if iou < .85 else None
+        return None, f"{view} outline {iou:.4f} (warning only)" if iou < .90 else None
     return (f"{view} overlap {iou:.4f} below {gate:.2f}" if iou < gate else None), None
 
 

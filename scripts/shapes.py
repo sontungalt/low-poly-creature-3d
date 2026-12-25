@@ -112,7 +112,8 @@ def skin(k, rings, m, b, sm=False, closed=False):
     mesh(k, V, F, m, b, sm)
 
 
-def form(k, c, P, m, b, n=12, pow=1, R=I, sm=False, closed=False, offset=0):
+def form(k, c, P, m, b, n=12, pow=1, R=I, sm=False, closed=False, offset=0, skew=0, egg=0):
+    # skew (radians) slants a section diagonally, egg moves its widest point back. Both keep its width and depth.
     def pw(x):
         return np.sign(x) * abs(x) ** pow
 
@@ -123,7 +124,8 @@ def form(k, c, P, m, b, n=12, pow=1, R=I, sm=False, closed=False, offset=0):
         pts = []
         for i in range(n):
             a = (i + offset) * 2 * pi / n - pi / 2
-            pts.append(vec(c) + R @ vec([dx + u * pw(cos(a)), dy + v * pw(sin(a)), h]))
+            s = pw(sin(a + skew))
+            pts.append(vec(c) + R @ vec([dx + u * pw(cos(a)), dy + v * (s + egg * (1 - s * s)), h]))
         rings.append(pts)
     skin(k, rings, m, b, sm, closed)
 

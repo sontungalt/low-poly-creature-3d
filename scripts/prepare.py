@@ -83,11 +83,14 @@ def prepare(fit, brief, out, image=None, background=None):
         if problems:
             raise ValueError("Redraw the part map. " + "; ".join(problems))
         plan["parts"]["image"] = os.path.relpath(fit.parent / parts["image"], out)
-    apart = fit.parent / "exploded.json"
+    apart, placed = fit.parent / "exploded.json", {}
     clashes = conflicts(masks)
     if apart.is_file():
         diagram = read(apart)
         clashes += exploded.conflicts(diagram, fit.parent)
+        if parts:
+            placed, misfits = exploded.place(diagram, parts, sources, fit.parent)
+            clashes += misfits
         plan["exploded"] = dict(diagram, image=os.path.relpath(fit.parent / diagram["image"], out))
     validate(plan)
     # Source paths in the brief, like paths in fit.json, are relative to the sheet folder.
@@ -108,7 +111,7 @@ def prepare(fit, brief, out, image=None, background=None):
         (out / (name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
     return dict(views=list(panels), groups=sorted(groups - {"background"}),
                 triangle_limit=plan["triangle_limit"], finish=plan["finish"], part_map_overlap=aligned,
-                exploded=list(plan.get("exploded", {}).get("parts", [])), approved=approved.is_file(),
+                exploded=placed or list(plan.get("exploded", {}).get("parts", [])), approved=approved.is_file(),
                 conflicts=clashes, inspect="masks.png", plan="plan.json")
 
 

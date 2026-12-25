@@ -78,8 +78,8 @@ class RegionTests(unittest.TestCase):
 
     def test_gates_by_view(self):
         self.assertTrue(outline("front", .89)[0])
-        self.assertIsNone(outline("back", .86)[0])
-        self.assertTrue(outline("back", .84)[0])
+        self.assertIsNone(outline("back", .91)[0])
+        self.assertTrue(outline("back", .89)[0])
         self.assertEqual(outline("bottom", .5)[0], None)
         self.assertTrue(outline("bottom", .5)[1])
 

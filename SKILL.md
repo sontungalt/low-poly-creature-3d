@@ -17,7 +17,17 @@ Open the original images once. Resolve user files in the project and tools besid
 
 Claude, Codex and any other agent use the same four inputs: **one brief**, **one approved creature** the user already likes (`approved.png`, the bar for finish and detail), **this Blender kit** and **one checker**. One coding agent builds. An image tool draws the references.
 
-When the sheets include `exploded.json`, build one part at a time. Start each part from its two drawings: at matching heights, the front gives the width and the side gives the depth for [sections](references/build.md#geometry-notes-and-pins). Put it in the recipe in its real place, run `python -B scripts/exploded.py DESIGN.py SHEETS/exploded.json --out NEW_DIR`, and look at `exploded-overlay.png`, where the model's outline is drawn in red over the picture. Fix the part named in `next` until it passes, then add the following one. When `next` is null, run `--outline` on the assembled creature. See the [part check](references/quality.md#one-part-at-a-time).
+**Aim for 10 minutes.** Most of the time goes into writing geometry by hand and into extra bakes, so let the scripts do the first and limit the second:
+
+1. **Draft (seconds).** After `prepare.py`, run `python -B scripts/draft.py SHEETS --name NAME --out DESIGN.py`, with `--studs 0.07` for studded art. It measures `exploded.json` and writes a complete recipe with every part sized, placed and colored. Never model from scratch when this works. Fix any `drawing_problems` in the sheets, not in the geometry.
+2. **Check (seconds).** Run the part check, `--outline` and `--draft --views` at the same time, in fresh folders. They do not depend on each other.
+3. **Look once.** Open the draft views beside the sheet. The outline cannot see a buried eye, a lumpy horn or a missing nostril. Write one list of all visible differences.
+4. **Repair in at most three rounds.** Edit rows and helper values in the recipe and fix the whole list each time, worst first.
+5. **One full bake**, then motion, exports and review.
+
+If the list is not empty after three rounds, show the user the best draft and what is left instead of continuing silently.
+
+To repair a part or to build one by hand, work on one part at a time. At matching heights, the front drawing gives the width and the side gives the depth for [sections](references/build.md#geometry-notes-and-pins). Run `python -B scripts/exploded.py DESIGN.py SHEETS/exploded.json --out NEW_DIR`, and look at `exploded-overlay.png`, where the model's outline is drawn in red over the picture. Fix the part named in `next` until it passes, then add the following one. When `next` is null, run `--outline` on the assembled creature. See the [part check](references/quality.md#one-part-at-a-time).
 
 ## Plan
 
@@ -39,4 +49,4 @@ Use **Turbo** for Claude Code or Fast Mode and **Balanced** elsewhere. Explicit 
 
 Only commission reviews when `review_ready` is true and personal inspection passes. Follow [review and repair](references/quality.md#measure-inspect-fix-repeat). Inspect every full view, overlay, thumbnail, face, stud pattern, count and requested file. Reopen exports and inspect poses at contact and extremes. Use three independent blind reviews on current evidence, in parallel when available and authorized. Give each the same blind packet and originals. Never reuse votes on changed evidence.
 
-Only a current [quality.py](scripts/quality.py) PASS is final. Require outline overlap of ≥0.90 in front and side views and ≥0.85 in back and top (bottom only warns), every gated region matched, the sheet's finish, clean connected geometry, all requested outputs and weighted review ≥8.5/10. Repair and retest until passing or genuinely blocked. Keep blocked or unreviewed work **DRAFT**. Report measurements, changes, remaining issues, triangles, bones, textures, animation tests and score concisely. Distinguish rest GLB from animated delivery. Only do Studio work on request. See [usage and playtest tools](references/performance.md) for optional measurement.
+Only a current [quality.py](scripts/quality.py) PASS is final. Require ≥0.90 for the outline in every view (bottom only warns), for every part and for every gated region, the sheet's finish, clean connected geometry, all requested outputs and weighted review ≥8.5/10. Repair and retest until passing or genuinely blocked. Keep blocked or unreviewed work **DRAFT**. Report measurements, changes, remaining issues, triangles, bones, textures, animation tests and score concisely. Distinguish rest GLB from animated delivery. Only do Studio work on request. See [usage and playtest tools](references/performance.md) for optional measurement.

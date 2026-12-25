@@ -78,6 +78,31 @@ class ExplodedTests(unittest.TestCase):
         self.draw(side_height=150)
         self.assertIn("body is 200 px tall in front, 150 px tall in side", exploded.conflicts(SPEC, self.root)[0])
 
+    def test_drawn_parts_must_fit_the_turnaround(self):
+        # A 100 x 100 body hides the lower half of a 50 x 100 arm. The diagram is drawn at half size.
+        whole, flat = (Image.new("RGB", (200, 240), "white") for _ in range(2))
+        for art, arm, body in ((whole, "#AA7733", "#336655"), (flat, "#FF0000", "#0000FF")):
+            art.paste(arm, (120, 30, 170, 130))
+            art.paste(body, (20, 80, 170, 180))
+        whole.save(self.root / "turn.png")
+        flat.save(self.root / "map.png")
+        parts = dict(image="map.png", background="#FFFFFF", regions=dict(
+            body=dict(color="#0000FF", match=["Body"]), arm=dict(color="#FF0000", match=["Arm"])))
+        views = dict(front=dict(image="turn.png", box=[10, 10, 190, 230], background="#FFFFFF"))
+        spec = dict(image="half.png", background="#FFFFFF", parts=dict(
+            body=dict(match=["Body"], views=dict(front=[5, 5, 90, 65])),
+            arm=dict(match=["Arm"], paired=True, views=dict(front=[95, 5, 135, 65]))))
+        for width, misfits in ((25, 0), (13, 1)):
+            half = Image.new("RGB", (140, 70), "white")
+            half.paste("#336655", (10, 10, 85, 60))
+            half.paste("#AA7733", (100, 10, 100+width, 60))
+            half.save(self.root / "half.png")
+            placed, found = exploded.place(spec, parts, views, self.root)
+            self.assertEqual(len(found), misfits, found)
+            if not misfits:
+                for got, want in zip(placed["arm"]["front"]["box"], (120, 30, 170, 130)):
+                    self.assertAlmostEqual(got, want, delta=4)
+
     def test_command_walks_the_parts(self):
         (self.root / "exploded.json").write_text(json.dumps(SPEC))
         recipe = self.root / "design.py"

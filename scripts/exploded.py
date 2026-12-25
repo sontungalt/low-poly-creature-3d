@@ -8,13 +8,16 @@ from statistics import median
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import binary_erosion
+from scipy.ndimage import binary_erosion, label
+from scipy.signal import fftconvolve
 
 from contact import sheet
 from fit import VIEWS
 from silhouette import compare_mask, target
 
-MATCH = .85     # lowest outline overlap for one part in one view
+MATCH = .90     # lowest outline overlap for one part in one view
+FIT = .90       # lowest agreement between a drawn part and the visible part of the turnaround
+LARGE = 4096    # longest allowed side of the diagram in pixels
 SIZE = .15      # largest size difference from the other parts before a warning
 
 
@@ -34,11 +37,13 @@ def validate(spec):
 def drawing(spec, box, root):
     """Foreground of one panel, trimmed to the part, and the same crop of the picture."""
     panel = {k: spec[k] for k in ("image", "background", "threshold") if k in spec}
+    with Image.open(root / spec["image"]) as image:
+        if max(image.size) > LARGE:
+            raise ValueError(f"The exploded diagram is {image.size}. Save it at {LARGE} px or less, with matching boxes.")
+        picture = np.asarray(image.crop(box).convert("RGB"))
     solid = target(dict(panel, box=box, connected=True), root)  # A stray speck must not move the bounds.
     ys, xs = solid.nonzero()
     trim = np.s_[ys.min():ys.max()+1, xs.min():xs.max()+1]
-    with Image.open(root / spec["image"]) as image:
-        picture = np.asarray(image.convert("RGB").crop(box))
     return solid[trim], picture[trim]
 
 
@@ -48,12 +53,88 @@ def conflicts(spec, root):
     found = []
     for name, row in spec["parts"].items():
         sizes = {view: drawing(spec, box, root)[0].shape for view, box in row["views"].items()}
-        for label, axis, views in (("tall", 0, ("front", "back", "side", "opposite")),
-                                   ("wide", 1, ("front", "back", "top", "bottom"))):
-            spans = {v: sizes[v][axis] for v in views if v in sizes}
+        for word, axis, views in (("tall", 0, ("front", "back", "side", "opposite")),
+                                   ("wide", 1, ("front", "back", "top", "bottom")),
+                                   ("long", None, ("side", "opposite", "top", "bottom"))):
+            # Length runs across a profile and down a plan view.
+            spans = {v: sizes[v][axis if axis is not None else int(v in ("side", "opposite"))]
+                     for v in views if v in sizes}
             if spans and max(spans.values()) > 1.08*min(spans.values()):
-                found.append(f"exploded {name} is " + ", ".join(f"{n} px {label} in {v}" for v, n in spans.items()))
+                found.append(f"exploded {name} is " + ", ".join(f"{n} px {word} in {v}" for v, n in spans.items()))
     return found
+
+
+def place(spec, parts, views, root):
+    """Slide each drawn part over the turnaround. Hidden areas are free, visible ones must agree.
+
+    Returns the box [left, top, right, bottom] each whole part fills on the turnaround and how well it fits.
+    """
+    from regions import reference
+    placed, found = {}, []
+    for view, panel in views.items():
+        if not any(view in row["views"] for row in spec["parts"].values()):
+            continue
+        index = reference(parts, panel, root)[0]
+        shrink = max(1, max(index.shape)/260)
+        small = lambda mask, k: np.asarray(Image.fromarray(mask).resize(
+            [max(1, round(n*k)) for n in mask.shape[::-1]], Image.Resampling.BOX).convert("L")) >= 128
+        empty = small((index < 0).astype(np.uint8)*255, 1/shrink)
+        middle = (np.ptp(np.nonzero((~empty).any(0))[0])/2 + np.nonzero((~empty).any(0))[0].min())
+        jobs = {}
+        for name, row in spec["parts"].items():
+            if view not in row["views"]:
+                continue
+            # A region shared with another part, such as all horns, only counts when nothing else shows this part.
+            others = {m for n, r in spec["parts"].items() if n != name for m in r["match"]}
+            touching = [(i, r) for i, r in enumerate(parts["regions"].values()) if set(r["match"]) & set(row["match"])]
+            own = [i for i, r in touching if not set(r["match"]) & others]
+            mine = small(np.isin(index, own or [i for i, _ in touching]).astype(np.uint8)*255, 1/shrink)
+            if row.get("paired") and view in ("front", "top"):
+                mine[:, :int(middle)] = False   # The animal's left copy is on screen right.
+            if not own:
+                pieces, count = label(mine, np.ones((3, 3)))
+                masks = [pieces == i+1 for i in range(count)]
+            else:
+                masks = [mine]
+            masks = [m for m in masks if m.sum() >= 12]
+            if masks:
+                jobs[name] = (drawing(spec, row["views"][view], root)[0], masks)
+
+        def slide(solid, masks, k):
+            shape = small(solid.astype(np.uint8)*255, k/shrink).astype(float)
+            pad = max(shape.shape)
+            weight = np.pad(empty.astype(float), pad, constant_values=1)
+            flip = shape[::-1, ::-1]
+            off = np.maximum(fftconvolve(weight, flip, "valid"), 0)
+            tries = []
+            for mine in masks:
+                on = fftconvolve(np.pad(mine.astype(float), pad), flip, "valid")
+                fit = on / (mine.sum() + off)
+                y, x = np.unravel_index(fit.argmax(), fit.shape)
+                tries.append((on[y, x]*fit[y, x], float(fit[y, x]), (x-pad)*shrink, (y-pad)*shrink))
+            return max(tries)[1:]  # Of several shared pieces take the one that shows the most of this part.
+
+        if not jobs:
+            continue
+        # All parts share one drawing scale, so the big visible ones settle it together.
+        sizes = {n: m[0].sum() for n, (_, m) in jobs.items()}
+        whole = max(np.ptp(axis) for axis in np.nonzero(~empty))*shrink / max(max(s.shape) for s, _ in jobs.values())
+        sizes = {n: sizes[n] for n in sorted(sizes, key=sizes.get)[-3:]}
+        ratios = {k: sum(sizes[n]*slide(*jobs[n], k)[0] for n in sizes)
+                  for k in np.geomspace(.3, 1.3, 30)*whole}
+        best = max(ratios, key=ratios.get)
+        ratios = {k: sum(sizes[n]*slide(*jobs[n], k)[0] for n in sizes)
+                  for k in best*np.linspace(.96, 1.04, 9)}
+        best = max(ratios, key=ratios.get)
+        for name, (solid, masks) in jobs.items():
+            fit, x, y = slide(solid, masks, best)
+            left, top = panel["box"][0]+x, panel["box"][1]+y
+            placed.setdefault(name, {})[view] = dict(
+                fit=round(fit, 3), seen=round(min(1, max(m.sum() for m in masks)*(shrink/best)**2/solid.sum()), 2),
+                box=[round(v) for v in (left, top, left+solid.shape[1]*best, top+solid.shape[0]*best)])
+            if fit < FIT and masks[0].sum() > .02*(~empty).sum():
+                found.append(f"exploded {name} fits the turnaround's {view} view by {fit:.2f}, below {FIT}")
+    return placed, found
 
 
 def compare(g, spec, root, out, stop=False):
@@ -65,8 +146,8 @@ def compare(g, spec, root, out, stop=False):
     report, failures, panels, scales = {}, [], [], {}
     for name, row in spec["parts"].items():
         # A paired part is drawn once, as the animal's left one.
-        hits = {label: (groups == label) | (groups == label + ".L") for label in row["match"]}
-        missing = [label for label, hit in hits.items() if not hit.any()]
+        hits = {group: (groups == group) | (groups == group + ".L") for group in row["match"]}
+        missing = [group for group, hit in hits.items() if not hit.any()]
         wrong, views = [], {}
         if missing:
             wrong.append(f"part {name}: build {', '.join(missing)}")
